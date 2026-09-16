@@ -1,0 +1,303 @@
+/* Повторяющиеся элементы интерфейса организатора.
+ *
+ * Сюда попадает только то, что встречается на нескольких экранах. Всё, что
+ * нужно одному компоненту, живёт в его `*.module.css` рядом с ним — иначе
+ * этот файл через месяц станет вторым инлайн-стилем, только глобальным.
+ */
+
+/* ── Кнопки ───────────────────────────────────────────────────────────────
+ * Умолчание (вторичная) задано в `base.css` на теге. Здесь — отступления.
+ */
+.btn-primary {
+  color: var(--c-text-invert);
+  background: var(--c-accent);
+  border-color: var(--c-accent);
+  font-weight: 600;
+}
+
+.btn-primary:hover:not(:disabled) {
+  color: var(--c-text-invert);
+  background: var(--c-accent-hover);
+  border-color: var(--c-accent-hover);
+}
+
+.btn-primary:active:not(:disabled) {
+  background: var(--brand-800);
+  border-color: var(--brand-800);
+}
+
+/* Разрушающее действие. Красным помечается сама кнопка, а не подтверждение
+   после неё: решение принимается до клика. */
+.btn-danger {
+  color: var(--c-danger);
+  border-color: color-mix(in srgb, var(--c-danger) 35%, var(--c-border-strong));
+}
+
+.btn-danger:hover:not(:disabled) {
+  color: var(--c-text-invert);
+  background: var(--c-danger);
+  border-color: var(--c-danger);
+}
+
+/* Действие-ссылка: отмена рядом с «Сохранить», «Показать ещё». Кнопка по
+   смыслу (что-то происходит здесь), но веса ей не положено. */
+.btn-quiet {
+  border-color: transparent;
+  background: transparent;
+  color: var(--c-text-muted);
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: var(--gray-100);
+  border-color: transparent;
+  color: var(--c-text);
+}
+
+.btn-sm {
+  min-height: var(--control-h-sm);
+  font-size: var(--fs-xs);
+  padding: 0 var(--sp-2);
+}
+
+.btn-lg {
+  min-height: var(--control-h-lg);
+  font-size: var(--fs-base);
+  padding: 0 var(--sp-5);
+}
+
+/* Кнопка-переключатель: «Вывести на табло зала» и подобные, у которых есть
+   включённое состояние. Состояние берётся из `aria-pressed`, а не из класса:
+   скринридер и глаз тогда узнают об одном и том же из одного места, и на
+   вызове остаётся только атрибут. Включённая — зелёная, как и всё, что
+   означает «сейчас идёт»: зал ведёт именно этот бой. */
+.btn-toggle[aria-pressed='true'] {
+  color: var(--c-success);
+  background: var(--c-success-quiet);
+  border-color: var(--c-success);
+  font-weight: 600;
+}
+
+.btn-toggle[aria-pressed='true']:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--c-success) 12%, var(--c-surface));
+  border-color: var(--c-success);
+  color: var(--c-success);
+}
+
+/* ── Карточка ─────────────────────────────────────────────────────────────*/
+.card {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.card-pad {
+  padding: var(--sp-4) var(--sp-5);
+}
+
+/* ── Статусы ──────────────────────────────────────────────────────────────
+ * Цвет здесь дублирует подпись, а не заменяет её: статусов пять, и различать
+ * их по оттенку плашки — задача, которую человек за пультом решать не должен.
+ */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+  background: var(--c-surface-sunk);
+  color: var(--c-text-muted);
+}
+
+/* Два словаря на один набор цветов. Статусы турнира названы по смыслу
+ * («черновик», «идёт»), статусы боя и серии — по тону, потому что их шесть на
+ * пять оттенков: «тех. победа» и «идёт» звучат по-разному, а читаются одинаково
+ * зелёным. Группа селекторов, а не копия значений: разойтись им нельзя. */
+.badge-draft,
+.badge-warn {
+  background: var(--c-warn-quiet);
+  color: var(--c-warn);
+}
+
+.badge-scheduled,
+.badge-info {
+  background: var(--brand-100);
+  color: var(--brand-700);
+}
+
+.badge-active,
+.badge-ok {
+  background: var(--c-success-quiet);
+  color: var(--c-success);
+}
+
+.badge-completed,
+.badge-mute {
+  background: var(--c-surface-sunk);
+  color: var(--c-text-muted);
+}
+
+.badge-cancelled,
+.badge-alert {
+  background: var(--c-danger-quiet);
+  color: var(--c-danger);
+}
+
+/* ── Чип номинации ────────────────────────────────────────────────────────
+ * Номинация — метка турнира (ТЗ §2), и на логику не влияет. Но турниров с
+ * одинаковым названием и разными номинациями бывает три-четыре подряд, и
+ * различить их взглядом надо мгновенно — поэтому у неё своя форма, а не
+ * «текст после точки».
+ */
+.chip {
+  display: inline-flex;
+  align-items: center;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  line-height: 1;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--brand-200);
+  border-radius: var(--radius-pill);
+  background: var(--brand-50);
+  color: var(--brand-700);
+  white-space: nowrap;
+}
+
+/* ── Клавиша ──────────────────────────────────────────────────────────────
+ * Подсказка горячей клавиши. Секретарь ведёт бой второй рукой, и клавиша
+ * должна быть написана на самой кнопке, а не в справке, которую он не откроет.
+ */
+.kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 18px;
+  height: 18px;
+  padding: 0 var(--sp-1);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  color: var(--c-text-muted);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-bottom-width: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* На тёмной или залитой кнопке рамка клавиши должна брать цвет от текста
+   кнопки, иначе подсказка тонет. */
+.btn-primary .kbd {
+  color: var(--c-text-invert);
+  background: rgb(255 255 255 / 0.14);
+  border-color: rgb(255 255 255 / 0.35);
+}
+
+/* ── Раскладка ────────────────────────────────────────────────────────────
+ * Четыре класса на весь проект. Всё, что сложнее, — сетка в модуле компонента.
+ */
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+}
+
+.row-between {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+}
+
+.toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* ── Строка возврата ──────────────────────────────────────────────────────
+ * Полоса над заголовком на пульте боя и в карточке серии: «наверх», ссылки на
+ * табло и переход к соседнему бою. Ссылки в ней приглушены намеренно — это
+ * оснастка экрана, а не его содержание; выделяется только та, что ведёт к
+ * следующему бою, и выделяет её вызывающий код.
+ */
+.crumbs {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  flex-wrap: wrap;
+  margin: var(--sp-3) 0 var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+/* Строка живёт в одну линию: перенос названия боя пополам разрывает её на две
+   полосы и сдвигает всё, что ниже. */
+.crumbs a,
+.crumbs > span {
+  white-space: nowrap;
+}
+
+.crumbs a {
+  color: var(--c-text-faint);
+}
+
+.crumbs a:hover {
+  color: var(--c-link);
+}
+
+.crumbs-sep {
+  color: var(--c-border-strong);
+}
+
+/* Распорка: всё, что после неё, уходит вправо. Навигация по соседним боям
+   стоит у правого края, потому что рука уже там — рядом со «следующим». */
+.grow {
+  flex: 1;
+}
+
+/* ── Текст ────────────────────────────────────────────────────────────────*/
+.muted {
+  color: var(--c-text-muted);
+}
+
+.faint {
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Пустое состояние: списков, которые могут быть пусты, в проекте много —
+   участники, ристалища, бои, группы. */
+.empty {
+  padding: var(--sp-8) var(--sp-4);
+  text-align: center;
+  color: var(--c-text-muted);
+  background: var(--c-surface-sunk);
+  border-radius: var(--radius-md);
+}
+
+/* Сообщение об ошибке запроса. Красный текст на светлой подложке, а не
+   `alert()`: ошибка должна остаться на экране рядом с тем, что её вызвало. */
+.error {
+  padding: var(--sp-3) var(--sp-4);
+  color: var(--c-danger);
+  background: var(--c-danger-quiet);
+  border: 1px solid color-mix(in srgb, var(--c-danger) 25%, transparent);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+}

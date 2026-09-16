@@ -41,8 +41,17 @@ function Slot({ slot }: { slot: BracketSlot }) {
     }}>
       {slot.isDropdown && <span style={{ color: '#f59e0b', fontSize: 11 }}>▼</span>}
       {slot.isBye && <span style={{ color: '#059669', fontSize: 11 }}>↑</span>}
-      <span style={{ flexGrow: 1, color: textColor }}>{slot.label}</span>
+      <span style={{ flexGrow: 1, color: textColor, fontWeight: slot.isWinner ? 700 : 400 }} title={slot.fullName}>{slot.label}</span>
       {slot.sublabel && <span style={{ color: '#999', fontSize: 11 }}>{slot.sublabel}</span>}
+      {slot.score != null && (
+        <span style={{
+          fontVariantNumeric: 'tabular-nums',
+          fontWeight: slot.isWinner ? 700 : 400,
+          color: slot.isWinner ? 'var(--c-text)' : 'var(--c-text-muted)',
+        }}>
+          {slot.score}
+        </span>
+      )}
     </div>
   )
 }

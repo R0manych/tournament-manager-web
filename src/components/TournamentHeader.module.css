@@ -1,0 +1,166 @@
+/* Шапка карточки турнира.
+ *
+ * Собирает в одно место то, что было рассыпано абзацами: название, статус,
+ * даты, место, номинацию и переходы статуса. Порядок сверху вниз — от «что это»
+ * к «что я могу с этим сделать».
+ */
+
+.header {
+  background: var(--c-surface);
+  border: 1px solid var(--c-border);
+  border-left: 3px solid var(--brand-800);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: var(--sp-4) var(--sp-5);
+  margin-bottom: var(--sp-5);
+}
+
+.titleRow {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+}
+
+.title {
+  margin: 0;
+  font-size: var(--fs-2xl);
+}
+
+.meta {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.meta > * + *::before {
+  content: '·';
+  margin-right: var(--sp-2);
+  color: var(--c-border-strong);
+}
+
+.description {
+  margin: var(--sp-3) 0 0;
+  max-width: 70ch;
+  color: var(--c-text-muted);
+  font-size: var(--fs-sm);
+}
+
+/* ── Номинации ────────────────────────────────────────────────────────────
+ * Переключатель появляется только у мероприятия из нескольких номинаций.
+ * Вкладками, а не выпадающим списком: номинаций две-четыре, и их состав сам по
+ * себе информация — сколько их и в каком они статусе видно, не открывая ничего.
+ */
+.nominations {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--c-border);
+}
+
+.nominationsLabel {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-faint);
+  margin-right: var(--sp-1);
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-md);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--c-text);
+  background: var(--c-surface);
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.tab:hover {
+  background: var(--brand-50);
+  border-color: var(--brand-400);
+  text-decoration: none;
+}
+
+/* Текущая номинация — залитая, а не просто жирная: переключатель стоит рядом с
+   кнопками смены статуса, и «где я нахожусь» должно читаться раньше их. */
+.tabActive {
+  background: var(--brand-800);
+  border-color: var(--brand-800);
+  color: var(--c-text-invert);
+  font-weight: 600;
+  cursor: default;
+}
+
+.tabActive:hover {
+  background: var(--brand-800);
+  border-color: var(--brand-800);
+}
+
+/* Плашка статуса внутри вкладки: на залитой она должна светлеть вместе с ней.
+   `:global` обязателен — `.badge` живёт в `components.css`, а модуль иначе
+   захэшировал бы и его, и правило не совпало бы ни с чем. */
+.tabActive :global(.badge) {
+  background: rgb(255 255 255 / 0.18);
+  color: var(--c-text-invert);
+}
+
+/* ── Действия ─────────────────────────────────────────────────────────────*/
+.actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  margin-top: var(--sp-4);
+  padding-top: var(--sp-4);
+  border-top: 1px solid var(--c-border);
+}
+
+.transitions {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+/* Экраны зала — второстепенная группа: их открывают один раз за турнир, а
+   кнопки статуса нажимают весь день. */
+.boards {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  flex-wrap: wrap;
+}
+
+.board {
+  font-size: var(--fs-xs);
+  color: var(--c-text-faint);
+  padding: var(--sp-1) var(--sp-2);
+  border-radius: var(--radius-sm);
+  white-space: nowrap;
+}
+
+.board:hover {
+  color: var(--brand-700);
+  background: var(--brand-50);
+  text-decoration: none;
+}
+
+/* Главное табло — оно одно, и его открывают в первую очередь. */
+.boardMain {
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  color: var(--c-text-muted);
+}

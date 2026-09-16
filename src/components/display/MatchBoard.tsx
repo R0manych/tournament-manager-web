@@ -182,8 +182,10 @@ export default function MatchBoard({
     replays: isBye ? 0 : match.videoReplays2,
   }
 
-  const doublesOver =
-    match.effectiveMaxDoubles != null && live.doubleHitsCount >= match.effectiveMaxDoubles
+  // Лимит обоюдных: оверрайд боя → оверрайд раунда формата → значение номинации
+  // (сервер резолвит их в `effectiveMaxDoubles`). null — лимита нет нигде.
+  const doublesLimit = match.effectiveMaxDoubles ?? null
+  const doublesOver = doublesLimit != null && live.doubleHitsCount >= doublesLimit
 
   const winnerSide =
     !isFinished ? null
@@ -261,8 +263,14 @@ export default function MatchBoard({
               Читается из зала наравне со счётом: это счётчик, за которым следят
               и секунданты, и бойцы, а приглушённо-серым с нескольких метров он
               был неразличим. Ярче таймера при этом не становится — иначе спорил
-              бы с ним за внимание. */}
-          {live.doubleHitsCount > 0 && (
+              бы с ним за внимание.
+
+              Без лимита счётчика на табло нет вовсе. Он стоит здесь ради
+              приближения к пределу: обоюдный никому не идёт в счёт и сам по
+              себе ни к чему не ведёт, поэтому «⚔ 3» без предела залу ничего не
+              сообщает, а место рядом с таймером занимает. У судьи на пульте
+              счётчик остаётся в любом случае — там он часть протокола. */}
+          {doublesLimit != null && live.doubleHitsCount > 0 && (
             <div
               style={{
                 ...DOUBLES,
@@ -272,12 +280,10 @@ export default function MatchBoard({
               }}
             >
               ⚔ {live.doubleHitsCount}
-              {match.effectiveMaxDoubles != null && (
-                <span style={{ color: doublesOver ? RED.text : MUTED }}>
-                  {' / '}
-                  {match.effectiveMaxDoubles}
-                </span>
-              )}
+              <span style={{ color: doublesOver ? RED.text : MUTED }}>
+                {' / '}
+                {doublesLimit}
+              </span>
             </div>
           )}
         </div>
@@ -506,11 +512,21 @@ function SidePanel({
         }}
       />
 
-      {/* Видеоповторы — вторым планом: залу важно, что ресурс израсходован, но
-          спорить с этим числом некому, поэтому оно не спорит за внимание. */}
+      {/* Видеоповторы этой стороны. Плашка в цвете стороны, а не серая строка:
+          израсходованный повтор — это то, о чём спорят секунданты, и увидеть
+          его надо с тех же метров, что и счёт. Остаётся при этом заметно мельче
+          счёта — спорить с ним за внимание повтору незачем. */}
       {replays > 0 && (
-        <div style={{ fontSize: '3vh', color: MUTED, fontVariantNumeric: 'tabular-nums' }}>
-          🎥 {replays}
+        <div
+          style={{
+            ...REPLAYS,
+            color: color.text,
+            borderColor: color.line,
+            background: color.wash,
+          }}
+        >
+          <span style={{ fontSize: '1.15em' }}>🎥</span>
+          {replays}
         </div>
       )}
 
@@ -670,6 +686,25 @@ const DOUBLES: React.CSSProperties = {
   padding: '0.6vh 2vh',
   borderRadius: '1.4vh',
   borderWidth: '0.3vh',
+  borderStyle: 'solid',
+  fontVariantNumeric: 'tabular-nums',
+  lineHeight: 1.15,
+  whiteSpace: 'nowrap',
+}
+
+// Видеоповторы. Плашка того же устройства, что и счётчик обоюдных, и по той же
+// причине: строка в 3vh приглушённым серым с нескольких метров сливалась с
+// фоном, и зал не видел, что сторона повтор уже потратила. Кегль меньше, чем у
+// обоюдных: лимита у повторов нет (ТЗ §7), сигналить нечему — это справка.
+const REPLAYS: React.CSSProperties = {
+  display: 'inline-flex',
+  alignItems: 'center',
+  gap: '0.8vh',
+  fontSize: '4vh',
+  fontWeight: 800,
+  padding: '0.4vh 1.6vh',
+  borderRadius: '1.2vh',
+  borderWidth: '0.25vh',
   borderStyle: 'solid',
   fontVariantNumeric: 'tabular-nums',
   lineHeight: 1.15,

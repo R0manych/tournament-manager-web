@@ -1,0 +1,127 @@
+/* Список турниров, сгруппированный по мероприятиям.
+ *
+ * Главная задача экрана — не «показать турниры», а дать за секунду понять, где
+ * идёт бой прямо сейчас. Поэтому мероприятие — карточка, номинации внутри —
+ * строки одинаковой формы, а статус стоит в одной и той же колонке у всех.
+ */
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-5);
+}
+
+/* Отступ под заголовком задаёт сама шапка экрана, а не тег. */
+.head h1 {
+  margin-bottom: 0;
+}
+
+.list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  /* Списки турниров длинными не бывают (ТЗ: сто турниров за всё время), но
+     строка шире 900px уже не читается одним движением глаз. */
+  max-width: 900px;
+}
+
+.event {
+  /* Полоса слева — единственная декорация карточки. Она же связывает список с
+     логотипом: тот же brand-800. */
+  border-left: 3px solid var(--brand-800);
+}
+
+.eventHead {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.eventTitle {
+  font-family: var(--font-head);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  color: var(--brand-800);
+  line-height: var(--lh-tight);
+}
+
+/* Заголовок мероприятия с одной номинацией — ссылка целиком. */
+a.eventTitle:hover {
+  color: var(--brand-600);
+  text-decoration: none;
+}
+
+.eventMeta {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+  display: flex;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+}
+
+.eventMeta > * + *::before {
+  content: '·';
+  margin-right: var(--sp-2);
+  color: var(--c-border-strong);
+}
+
+.nominations {
+  border-top: 1px solid var(--c-border);
+}
+
+/* Строка номинации. Сетка, а не флекс: статусы и числа обязаны стоять в
+   колонку по всем строкам всех карточек, иначе взглядом их не собрать. */
+.nomination {
+  display: grid;
+  grid-template-columns: 1fr auto auto;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-3) var(--sp-5);
+  color: var(--c-text);
+  border-bottom: 1px solid var(--c-border);
+  transition: background var(--transition);
+}
+
+.nomination:last-child {
+  border-bottom: 0;
+}
+
+.nomination:hover {
+  background: var(--brand-50);
+  text-decoration: none;
+}
+
+.nominationName {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Турнир без заполненной номинации всё равно занимает строку: убрать её —
+   значит спрятать статус и участников. */
+.nominationNameEmpty {
+  font-weight: 500;
+  color: var(--c-text-faint);
+  font-style: italic;
+}
+
+.count {
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Колонка статуса фиксированной ширины — чтобы плашки выстроились в столбик
+   независимо от длины подписи. */
+.statusCell {
+  min-width: 96px;
+  display: flex;
+  justify-content: flex-end;
+}

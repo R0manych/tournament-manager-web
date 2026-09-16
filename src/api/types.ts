@@ -20,6 +20,10 @@ export interface Fighter {
   lastName: string
   club?: string
   createdAt: string
+  // Идентификаторы Hemagon (АР-18). Только на чтение: проставляются импортом
+  // участников, через CreateFighterRequest не редактируются.
+  hemagonId?: string
+  hemagonUsername?: string
 }
 
 // ── Polymorphic tournament participant ──────────────────────────────────────
@@ -68,6 +72,15 @@ export function participantShortName(p: TournamentParticipant): string {
   return p.fighter?.lastName ?? p.participantId.slice(0, 8)
 }
 
+// Подпись в ячейке сетки: «Фамилия И.». Собирается из полей бойца, а не
+// разбором склеенного имени — двойные имена и фамилии через пробел так не
+// путаются. Команда подписывается названием целиком.
+export function participantBracketName(p: TournamentParticipant): string {
+  if (p.kind === 'Team' || !p.fighter) return participantName(p)
+  const initial = p.fighter.firstName.trim().charAt(0).toUpperCase()
+  return initial ? `${p.fighter.lastName} ${initial}.` : p.fighter.lastName
+}
+
 export function participantClub(p: TournamentParticipant): string | undefined {
   return p.kind === 'Team' ? p.team?.club : p.fighter?.club
 }
@@ -90,6 +103,10 @@ export interface Tournament {
   createdAt: string
   participants: TournamentParticipant[]
   matchesCount: number
+  // Источник импорта в Hemagon (АР-18). Только на чтение; в сводке (`TournamentSummary`)
+  // их нет — списку турниров они не нужны.
+  hemagonTournamentId?: string
+  hemagonNominationId?: string
 }
 
 /**

@@ -1,0 +1,81 @@
+/* Оболочка интерфейса организатора: navy-шапка вслед за логотипом. */
+
+.header {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-6);
+  height: 56px;
+  padding: 0 var(--sp-6);
+  background: var(--brand-800);
+  color: var(--c-text-invert);
+  /* Шапка остаётся на месте: со списка боёв турнира на 60 строк возврат к
+     навигации не должен требовать прокрутки вверх. */
+  position: sticky;
+  top: 0;
+  z-index: 10;
+}
+
+.brand {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.brand:hover {
+  text-decoration: none;
+}
+
+/* Логотип в файле одноцветный — тот самый brand-800. На шапке того же цвета
+   он был бы невидим, поэтому выворачиваем его в белый фильтром: `brightness(0)`
+   схлопывает все пиксели в чёрный, `invert(1)` делает их белыми, прозрачность
+   не трогается. Для одноцветного логотипа это точный результат, а не
+   приближение. Если появится настоящий белый SVG — заменить на него и убрать
+   фильтр. */
+.logo {
+  height: 30px;
+  width: auto;
+  filter: brightness(0) invert(1);
+}
+
+.nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.link {
+  padding: var(--sp-2) var(--sp-3);
+  border-radius: var(--radius-md);
+  color: var(--brand-200);
+  font-size: var(--fs-sm);
+  font-weight: 500;
+  transition: background var(--transition), color var(--transition);
+}
+
+.link:hover {
+  background: rgb(255 255 255 / 0.1);
+  color: var(--c-text-invert);
+  text-decoration: none;
+}
+
+.link:focus-visible {
+  outline: 2px solid var(--brand-300);
+  outline-offset: 2px;
+}
+
+/* Текущий раздел — заливкой, а не только цветом текста: на navy разница между
+   `brand-200` и белым с метра не читается. */
+.linkActive {
+  background: rgb(255 255 255 / 0.16);
+  color: var(--c-text-invert);
+}
+
+.main {
+  padding: var(--sp-6);
+  /* Полоса контента, а не вся ширина монитора: таблица встреч на 1900px даёт
+     строку, которую глаз не проходит одним движением, и колонка статуса
+     уезжает от имени бойца на полметра. Сетка плейофф шире этой полосы
+     прокручивается внутри себя — у её представлений свой `overflow-x`. */
+  max-width: 1280px;
+  margin: 0 auto;
+}

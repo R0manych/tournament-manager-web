@@ -1,0 +1,154 @@
+/* Карточка командной встречи: серия из девяти боёв, суммарный счёт и tie-break.
+ *
+ * Экран отвечает на один вопрос — какой бой вести следующим. Поэтому сумма
+ * серии стоит вверху и крупно (по ней принимают решение «хватит, добиваем
+ * tie-break»), а таблица боутов подсвечивает ровно одну строку: текущую.
+ * Крупнее пульта боя эта сумма быть не должна: живёт бой, а не серия.
+ */
+
+.page {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 0 var(--sp-4);
+}
+
+/* ── Сумма серии ──────────────────────────────────────────────────────────
+ * Три колонки, а не flex с `flex: 1`: центр обязан стоять по центру карточки
+ * при любых длинах названий, иначе двоеточие гуляет от встречи к встрече и
+ * счёт приходится искать глазами заново.
+ */
+.score {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
+  margin: var(--sp-1) 0 var(--sp-4);
+}
+
+/* Стороны те же, что в боутах и на табло: команда 1 — синяя и слева, команда 2
+   — красная и справа (`lib/sideColors.ts`). Цвет задаётся в разметке оттуда;
+   здесь — только размер и выключка. */
+.team {
+  font-size: var(--fs-lg);
+  font-weight: 700;
+  line-height: var(--lh-tight);
+}
+
+.team1 {
+  text-align: right;
+}
+
+.total {
+  min-width: 150px;
+  text-align: center;
+}
+
+.totalValue {
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 2px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Двоеточие — разделитель, а не цифра: тонкое и светлее счёта, иначе читается
+   как третье число. */
+.colon {
+  color: var(--gray-300);
+  margin: 0 var(--sp-1);
+  font-weight: 300;
+}
+
+.limit {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-xs);
+  color: var(--c-text-faint);
+}
+
+/* ── Итог ─────────────────────────────────────────────────────────────────*/
+.verdict {
+  text-align: center;
+  font-family: var(--font-head);
+  font-size: var(--fs-md);
+  font-weight: 600;
+  margin: 0 0 var(--sp-4);
+}
+
+.verdictWin {
+  color: var(--c-success);
+}
+
+.verdictNone {
+  color: var(--c-danger);
+}
+
+/* ── Tie-break ────────────────────────────────────────────────────────────
+ * Жёлтый, а не красный: ничья в серии — не ошибка, а предусмотренный регламентом
+ * ход, и решающий бой надо назначить, а не испугаться.
+ */
+.tiebreak {
+  border: 1px solid color-mix(in srgb, var(--c-warn) 35%, transparent);
+  background: var(--c-warn-quiet);
+  border-radius: var(--radius-lg);
+  padding: var(--sp-4) var(--sp-5);
+  margin-bottom: var(--sp-4);
+}
+
+.tiebreak h3 {
+  margin: 0 0 var(--sp-2);
+  color: var(--c-warn);
+}
+
+.tiebreakHint {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.tiebreakPick {
+  min-width: 170px;
+}
+
+/* ── Таблица боутов ───────────────────────────────────────────────────────
+ * Вид строк и ячеек берётся из `base.css`; здесь только то, что несёт смысл
+ * этого экрана.
+ */
+.numCol {
+  width: 44px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--c-text-muted);
+}
+
+.scoreCol {
+  text-align: center;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.goCol {
+  width: 32px;
+  text-align: right;
+}
+
+/* Текущий боут. Подсветка строки, а не значок сбоку: оператор ищет её взглядом
+   через весь экран, а метку в 12px на этой дистанции не видно. */
+.current td {
+  background: var(--c-warn-quiet);
+}
+
+.currentMark {
+  margin-left: var(--sp-2);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--c-warn);
+  white-space: nowrap;
+}
+
+/* Tie-break в списке боутов — десятый бой, которого в регламенте могло и не
+   быть. Номер «ТБ» подписан жёлтым, тем же, что и блок назначения выше. */
+.tbNum {
+  color: var(--c-warn);
+}

@@ -149,7 +149,7 @@ export default function TournamentBracketView({
 
         if (phase.type === 'doubleElimination') {
           const dePhase = phase as unknown as DEPhase
-          const { ubPairs, lbPairs, grandFinal } =
+          const { ubPairs, lbPairs, ubMatches, lbMatches, grandFinal } =
             resolveDEFromCache(dePhase, standingsCache, allMatches, placements)
           return (
             <DoubleEliminationView
@@ -159,6 +159,8 @@ export default function TournamentBracketView({
               participants={participants}
               ubPairs={ubPairs}
               lbPairs={lbPairs}
+              ubMatches={ubMatches}
+              lbMatches={lbMatches}
               grandFinal={grandFinal}
             />
           )

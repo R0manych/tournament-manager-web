@@ -1,5 +1,5 @@
 import type { TournamentFormat, TournamentParticipant, Match, MatchStatus, Encounter, MatchPlacement, MatchPlacementRef } from '../../api/types'
-import { participantName } from '../../api/types'
+import { participantBracketName, participantName } from '../../api/types'
 import type { TournamentGroup } from '../../api/groups'
 
 // ── Ячейки сетки (B-5, docs/08) ────────────────────────────────────────────
@@ -414,6 +414,12 @@ export interface BracketSlot {
   sublabel?: string
   isDropdown?: boolean
   isBye?: boolean
+  /** Очки стороны в доигранной встрече ячейки; нет — бой не доигран или это бай. */
+  score?: number
+  /** Сторона выиграла встречу ячейки (включая тех. победу). */
+  isWinner?: boolean
+  /** Полное имя участника для подсказки: `label` в ячейке сокращён до «Фамилия И.». */
+  fullName?: string
 }
 
 export interface BracketMatchData {
@@ -456,6 +462,20 @@ export function buildPhaseStandingsCache(
 ): PhaseStandingsCache {
   const cache: PhaseStandingsCache = new Map()
   for (const phase of format.phases) {
+    // Швейцарка ранжируется как одногруппный roundRobin: один пул на всех, те же
+    // `pointsPerMatch` и `tieBreakers`. В кэше она нужна не для отрисовки — её
+    // рисует SwissPhaseView по собственному пулу, — а чтобы сетка могла брать из
+    // неё посев: слот `<phaseId>.A` с местом в пуле. Без этой ветки
+    // `resolveSourcePhaseGroups` падал с «фаза не найдена среди групповых»,
+    // и связка «швейцарка → плейофф» не резолвилась ни в генераторе, ни в сетке.
+    if (phase.type === 'swiss') {
+      const assignments = [buildSwissPool(participants)]
+      const standings = standingsSource
+        ? calculateGroupStandings(phase, assignments, matchesOfPhase(phase.id, standingsSource, placements))
+        : assignments.map(() => [])
+      cache.set(phase.id, { assignments, standings })
+      continue
+    }
     if (phase.type !== 'roundRobin') continue
     const p = phase as unknown as { seeding?: { groups?: unknown } }
     const rr = phase as TournamentFormat['phases'][0] & { type: 'roundRobin' }
@@ -513,6 +533,8 @@ export function resolveDEFromCache(
 ): {
   ubPairs?: ([string | null, string | null])[][]
   lbPairs?: ([string | null, string | null])[][]
+  ubMatches?: (Match | undefined)[][]
+  lbMatches?: (Match | undefined)[][]
   grandFinal?: GrandFinalSeries<Match>
 } {
   if (!allMatches) return {}
@@ -1018,8 +1040,9 @@ export function buildBracketRounds(
   const getName = (fid: string | null): string | null => {
     if (!fid || !participants) return null
     const pt = participants.find(x => x.participantId === fid)
-    return pt ? participantName(pt) : null
+    return pt ? participantBracketName(pt) : null
   }
+  const fullNameOf = fullNameResolver(participants)
 
   const lookup = createCellLookup(phase.id, allMatches, placements)
 
@@ -1054,15 +1077,15 @@ export function buildBracketRounds(
       const bottomName = getName(bottomId)
 
       if (ri === 0 && slots.length > 0) {
-        return {
+        return withCellResult({
           top: topName ? { label: topName } : formatSlotLabel(slots[i * 2]?.source ?? '?', slots[i * 2]?.rank ?? 1),
           bottom: bottomName ? { label: bottomName } : formatSlotLabel(slots[i * 2 + 1]?.source ?? '?', slots[i * 2 + 1]?.rank ?? 1),
-        }
+        }, [topId, bottomId], m, fullNameOf)
       }
-      return {
+      return withCellResult({
         top: topName ? { label: topName } : { label: 'Победитель' },
         bottom: bottomName ? { label: bottomName } : { label: 'Победитель' },
-      }
+      }, [topId, bottomId], m, fullNameOf)
     })
 
     currentIds = nextIds
@@ -1147,6 +1170,163 @@ export const decidedWinner = (m: DecidableMatch | undefined): string | null =>
 /** Бой доигран в любом смысле: победа, тех. победа или двойное поражение. */
 export const isFinishedMatch = (m: { status?: MatchStatus } | undefined): boolean =>
   m?.status === 'Completed' || m?.status === 'WalkoverWin' || m?.status === 'DoubleLoss'
+
+// ── Пустой слот сетки ──────────────────────────────────────────────────────
+// Слот, в который по посеву не попадает никто: в группе меньше участников, чем
+// место слота. Формат рассчитан на 20 (4×5), заявилось 18 — в двух группах по
+// четыре, и слоты «место 5» этих групп пусты. Связь `participants.count` с
+// фактическим составом не валидируется (спека формата §11), так что это штатно.
+//
+// Пустой слот — не `null`. `null` значит «ещё неизвестно»: бой не создан или не
+// доигран, и обход сетки на нём останавливается. Пустой слот известен сразу и
+// навсегда: его соперник проходит дальше баем (встреча без второго участника,
+// бэкенд сразу закрывает её `WalkoverWin`), а из пары двух пустых не выходит
+// никто. Раньше оба случая были `null`, генератор молча пропускал такую пару, и
+// сетка вставала на первом же раунде с пустым слотом.
+//
+// Сентинел — строка, по образцу `__placeholder__` в посеве групп: пары сетки
+// остаются `[string | null, string | null]`, и представления не меняют тип.
+export const EMPTY_SLOT = '__empty__'
+
+export const isEmptySlot = (id: string | null | undefined): boolean => id === EMPTY_SLOT
+
+type SlotPair = [string | null, string | null]
+
+/**
+ * Кто выходит из ячейки дальше. `null` — пока неизвестно (слот не определился,
+ * бой не создан, не доигран или закончился двойным поражением); `EMPTY_SLOT` —
+ * не выйдет никто, оба слота пусты. Бай проходит по своей встрече, как любой
+ * бой: иначе отрисовка продвигала бы бойца, а генератор ждал бы встречу.
+ */
+export function pairWinner(pair: SlotPair, m: DecidableMatch | undefined): string | null {
+  const [f1, f2] = pair
+  if (!f1 || !f2) return null
+  if (isEmptySlot(f1) && isEmptySlot(f2)) return EMPTY_SLOT
+  return decidedWinner(m)
+}
+
+/**
+ * Кто падает из ячейки верхней сетки в нижнюю. Из байа не падает никто — там
+ * нет проигравшего, и слот нижней сетки становится пустым (его сосед получит
+ * бай уже там).
+ */
+export function pairLoser(pair: SlotPair, m: DecidableMatch | undefined): string | null {
+  const [f1, f2] = pair
+  if (!f1 || !f2) return null
+  if (isEmptySlot(f1) && isEmptySlot(f2)) return EMPTY_SLOT
+  const winner = decidedWinner(m)
+  if (!winner) return null
+  if (m!.fighter2Id == null) return EMPTY_SLOT
+  return m!.fighter1Id === winner ? m!.fighter2Id : m!.fighter1Id
+}
+
+/**
+ * Кого ставить во встречу ячейки — или `null`, если создавать нечего: слот ещё
+ * не определился либо оба пусты. Пара с одним пустым слотом — бай: встреча без
+ * второго участника.
+ */
+export function cellParticipants(pair: SlotPair): { fighter1Id: string; fighter2Id?: string } | null {
+  const [f1, f2] = pair
+  if (!f1 || !f2) return null
+  if (isEmptySlot(f1) && isEmptySlot(f2)) return null
+  if (isEmptySlot(f2)) return { fighter1Id: f1 }
+  if (isEmptySlot(f1)) return { fighter1Id: f2 }
+  return { fighter1Id: f1, fighter2Id: f2 }
+}
+
+/** Встреча ячейки. Пустой слот в резолв по паре не идёт: бойца с таким id нет. */
+export function findCell<M extends PlaceableMatch>(
+  lookup: PhaseCellLookup<M>,
+  roundId: string,
+  slotIndex: number,
+  [f1, f2]: SlotPair,
+): M | undefined {
+  return lookup.find(
+    roundId, slotIndex,
+    isEmptySlot(f1) ? null : f1,
+    isEmptySlot(f2) ? null : f2,
+  )
+}
+
+/**
+ * Место из таблицы группы для слота сетки. `EMPTY_SLOT` — группа есть, но
+ * такого места в ней нет; `null` — таблица ещё не посчитана или ссылка кривая.
+ */
+export function resolveBracketSlot(
+  groupStandings: GroupStanding[][],
+  source: string,
+  rank: number,
+): string | null {
+  const parts = source.split('.')
+  if (parts.length < 2) return null
+  const group = groupStandings[parts[1].charCodeAt(0) - 65]  // 'A' → 0, 'B' → 1, …
+  if (!group || group.length === 0) return null
+  return group[rank - 1]?.fighterId ?? EMPTY_SLOT
+}
+
+// Пустой слот подписывается одинаково в любом раунде: имени у него нет и не
+// будет, а заглушка «место 5» или «Победитель LB» обещала бы участника.
+const EMPTY_SLOT_VIEW: BracketSlot = { label: '—', sublabel: 'бай' }
+
+function markEmptySlots(matches: BracketMatchData[], pairs: SlotPair[] | undefined): BracketMatchData[] {
+  return matches.map((m, i) => ({
+    top:    isEmptySlot(pairs?.[i]?.[0]) ? EMPTY_SLOT_VIEW : m.top,
+    bottom: isEmptySlot(pairs?.[i]?.[1]) ? EMPTY_SLOT_VIEW : m.bottom,
+  }))
+}
+
+type ScoredMatch = DecidableMatch & Pick<Match, 'score1' | 'score2'>
+
+type FullNameOf = (fid: string | null) => string | undefined
+
+function fullNameResolver(participants: TournamentParticipant[] | undefined): FullNameOf {
+  return fid => {
+    if (!fid || !participants) return undefined
+    const pt = participants.find(x => x.participantId === fid)
+    return pt ? participantName(pt) : undefined
+  }
+}
+
+// Результат встречи ячейки на слотах. Сторона слота ищется по id, а не по
+// порядку: встреча, найденная резолвом по паре (legacy), могла быть заведена
+// с участниками в обратном порядке. Счёт — только у сыгранного боя: у байа
+// соперника нет, а тех. победа присуждается без боя, и её 0:0 ничего не значит.
+function withCellResult(
+  data: BracketMatchData,
+  [topId, bottomId]: SlotPair,
+  m: ScoredMatch | undefined,
+  fullNameOf: FullNameOf,
+): BracketMatchData {
+  const named = (slot: BracketSlot, fid: string | null): BracketSlot => {
+    const fullName = fullNameOf(fid)
+    return fullName ? { ...slot, fullName } : slot
+  }
+  data = { top: named(data.top, topId), bottom: named(data.bottom, bottomId) }
+  if (!m || !isFinishedMatch(m)) return data
+  const played = m.status !== 'WalkoverWin' && m.fighter2Id != null
+  const winner = decidedWinner(m)
+  const resultOf = (slot: BracketSlot, fid: string | null): BracketSlot => {
+    if (!fid || isEmptySlot(fid)) return slot
+    const score = fid === m.fighter1Id ? m.score1 : fid === m.fighter2Id ? m.score2 : undefined
+    if (score === undefined && winner !== fid) return slot
+    return {
+      ...slot,
+      ...(played && score !== undefined ? { score } : {}),
+      ...(winner === fid ? { isWinner: true } : {}),
+    }
+  }
+  return { top: resultOf(data.top, topId), bottom: resultOf(data.bottom, bottomId) }
+}
+
+function markCellResults(
+  matches: BracketMatchData[],
+  pairs: SlotPair[] | undefined,
+  cells: (ScoredMatch | undefined)[] | undefined,
+  fullNameOf: FullNameOf,
+): BracketMatchData[] {
+  if (!pairs) return matches
+  return matches.map((m, i) => pairs[i] ? withCellResult(m, pairs[i], cells?.[i], fullNameOf) : m)
+}
 
 export function resolveGrandFinalSeries<M extends DecidableMatch>(
   mode: GrandFinalMode,
@@ -1280,6 +1460,8 @@ export function buildUBRounds(
   phase: DEPhase,
   resolvedPairs?: ([string | null, string | null])[][],
   participants?: TournamentParticipant[],
+  // Встречи ячеек параллельно `resolvedPairs` (`resolveDERoundPairs`) — для счёта.
+  cellMatches?: (ScoredMatch | undefined)[][],
 ): DEBracketRound[] {
   const { slots, rounds } = phase.upperBracket
 
@@ -1297,8 +1479,9 @@ export function buildUBRounds(
   const getName = (fid: string | null): string | null => {
     if (!fid || !participants) return null
     const pt = participants.find(x => x.participantId === fid)
-    return pt ? participantName(pt) : null
+    return pt ? participantBracketName(pt) : null
   }
+  const fullNameOf = fullNameResolver(participants)
 
   return rounds.map((round, ri) => {
     const matchCount = ubMatchCounts[round.id] ?? 1
@@ -1322,7 +1505,11 @@ export function buildUBRounds(
         const byeSlot = { ...formatSlotLabel(byes[i].source, byes[i].rank), isBye: true }
         return {
           top:    topName ? { label: topName } : { label: `Победитель ${prevRoundName}` },
-          bottom: botName ? { ...byeSlot, label: botName } : byeSlot,
+          // `место N` — часть подписи пустой ячейки, а не имени: как только
+          // участник известен, она уходит вместе с заглушкой. Иначе занятый слот
+          // несёт сразу и имя, и «место 1», а экраны, отличающие заглушку от
+          // участника по наличию `sublabel`, считают его до сих пор пустым.
+          bottom: botName ? { label: botName, isBye: true } : byeSlot,
         }
       }
       return {
@@ -1331,7 +1518,8 @@ export function buildUBRounds(
       }
     })
 
-    return { name: round.name, matches, isDropout: false }
+    const scored = markCellResults(matches, resolvedPairs?.[ri], cellMatches?.[ri], fullNameOf)
+    return { name: round.name, matches: markEmptySlots(scored, resolvedPairs?.[ri]), isDropout: false }
   })
 }
 
@@ -1484,14 +1672,17 @@ export function resolvePlayoffSlots(
  *
  * Списки разной длины больше не обрезаются по короткому: лишние дропауты
  * раньше молча исчезали (валидатор LB, в отличие от UB, равенства не требует).
+ *
+ * Обобщённая: той же раскладкой `buildLBRounds` строит заглушки пустых ячеек,
+ * чтобы сетка до генерации показывала ровно те пары, которые потом создадутся.
  */
-export function lbRoundSlots(
-  carried: (string | null)[],
-  dropouts: (string | null)[] | null,
-): (string | null)[] {
+export function lbRoundSlots<T>(
+  carried: T[],
+  dropouts: T[] | null,
+): T[] {
   if (!dropouts) return [...carried]
   if (carried.length === 0) return [...dropouts]
-  const out: (string | null)[] = []
+  const out: T[] = []
   const n = Math.max(carried.length, dropouts.length)
   for (let i = 0; i < n; i++) {
     if (i < carried.length) out.push(carried[i])
@@ -1508,35 +1699,30 @@ export function resolveDERoundPairs(
 ): {
   ubPairs: ([string | null, string | null])[][]
   lbPairs: ([string | null, string | null])[][]
+  /** Встречи ячеек, параллельно `ubPairs`/`lbPairs`; undefined — ячейка пуста. */
+  ubMatches: (Match | undefined)[][]
+  lbMatches: (Match | undefined)[][]
   grandFinal: GrandFinalSeries<Match>
 } {
   type Pair = [string | null, string | null]
   const { slots: ubSlots, rounds: ubRounds } = phase.upperBracket
   const { slots: lbSlots, rounds: lbRounds } = phase.lowerBracket
 
-  const resolveSlot = (source: string, rank: number): string | null => {
-    const parts = source.split('.')
-    if (parts.length < 2) return null
-    const groupIdx = parts[1].charCodeAt(0) - 65
-    return groupStandings[groupIdx]?.[rank - 1]?.fighterId ?? null
-  }
+  const resolveSlot = (source: string, rank: number): string | null =>
+    resolveBracketSlot(groupStandings, source, rank)
 
   // Резолв по ячейке: в DE переигровки штатны (одногруппники в UB и LB,
   // гранд-финал и матч-сброс — та же пара подряд), поэтому пара как
   // идентификатор здесь ломается структурно.
   const lookup = createCellLookup(phase.id, allMatches, placements)
 
-  const matchWinner = (roundId: string, slot: number, f1: string, f2: string): string | null => {
-    const m = lookup.find(roundId, slot, f1, f2)
-    return m?.status === 'Completed' && m.winnerId ? m.winnerId : null
-  }
-
-  const matchLoser = (roundId: string, slot: number, f1: string, f2: string): string | null => {
-    const m = lookup.find(roundId, slot, f1, f2)
-    if (m?.status === 'Completed' && m.winnerId)
-      return (m.fighter1Id === m.winnerId ? m.fighter2Id : m.fighter1Id) ?? null
-    return null
-  }
+  // Те же правила, что у генератора: тех. победа (бай) продвигает бойца так же,
+  // как обычная. Раньше здесь стояло `status === 'Completed'`, и бай на экране
+  // дальше не двигался, хотя генератор его уже засчитывал.
+  const winnerOf = (roundId: string, slot: number, pair: Pair): string | null =>
+    pairWinner(pair, findCell(lookup, roundId, slot, pair))
+  const loserOf = (roundId: string, slot: number, pair: Pair): string | null =>
+    pairLoser(pair, findCell(lookup, roundId, slot, pair))
 
   const ubDirectSlots = ubSlots.filter(s => !s.entersAt).map(s => resolveSlot(s.source, s.rank))
   const ubByesByRound: Record<string, (string | null)[]> = {}
@@ -1547,7 +1733,7 @@ export function resolveDERoundPairs(
   const lbDirectSlots = lbSlots.map(s => resolveSlot(s.source, s.rank))
 
   const hasRoundMatches = (pairs: Pair[], roundId: string): boolean =>
-    pairs.some(([f1, f2], i) => !!lookup.find(roundId, i, f1, f2))
+    pairs.some((pair, i) => !!findCell(lookup, roundId, i, pair))
 
   const ubPairs: Pair[][] = []
   {
@@ -1559,8 +1745,7 @@ export function resolveDERoundPairs(
       ubPairs.push(r0)
       for (let ri = 1; ri < ubRounds.length; ri++) {
         const byes = ubByesByRound[ubRounds[ri].id] ?? []
-        const prevWinners = ubPairs[ri - 1].map(([f1, f2], i) =>
-          (f1 && f2) ? matchWinner(ubRounds[ri - 1].id, i, f1, f2) : null)
+        const prevWinners = ubPairs[ri - 1].map((pair, i) => winnerOf(ubRounds[ri - 1].id, i, pair))
         let pairs: Pair[]
         if (byes.length > 0) {
           pairs = prevWinners.map((w, idx) => [w, byes[idx] ?? null] as Pair)
@@ -1580,8 +1765,7 @@ export function resolveDERoundPairs(
     if (!from) return null
     const ubRi = ubRounds.findIndex(r => r.id === from)
     if (ubRi < 0 || !ubPairs[ubRi]) return null
-    return ubPairs[ubRi].map(([f1, f2], i) =>
-      (f1 && f2) ? matchLoser(ubRounds[ubRi].id, i, f1, f2) : null)
+    return ubPairs[ubRi].map((pair, i) => loserOf(ubRounds[ubRi].id, i, pair))
   }
 
   const toPairs = (slots: (string | null)[]): Pair[] => {
@@ -1598,8 +1782,7 @@ export function resolveDERoundPairs(
     if (lbRounds.length > 0 && hasRoundMatches(r0, lbRounds[0].id)) {
       lbPairs.push(r0)
       for (let ri = 1; ri < lbRounds.length; ri++) {
-        const prevWinners = lbPairs[ri - 1].map(([f1, f2], i) =>
-          (f1 && f2) ? matchWinner(lbRounds[ri - 1].id, i, f1, f2) : null)
+        const prevWinners = lbPairs[ri - 1].map((pair, i) => winnerOf(lbRounds[ri - 1].id, i, pair))
         lbPairs.push(toPairs(lbRoundSlots(prevWinners, dropoutsFor(ri))))
       }
     }
@@ -1612,8 +1795,10 @@ export function resolveDERoundPairs(
     const last = rounds.length - 1
     if (last < 0 || pairs.length <= last) return null
     const pair = pairs[last][0]
-    const m = lookup.find(rounds[last].id, 0, pair?.[0], pair?.[1])
-    return m?.status === 'Completed' && m.winnerId ? m.winnerId : null
+    if (!pair) return null
+    // Пустой слот в гранд-финал не выходит: бойца с таким id нет.
+    const winner = winnerOf(rounds[last].id, 0, pair)
+    return isEmptySlot(winner) ? null : winner
   }
 
   const grandFinal = resolveGrandFinalSeries(
@@ -1623,13 +1808,22 @@ export function resolveDERoundPairs(
     bracketFinalWinner(lbRounds, lbPairs),
   )
 
-  return { ubPairs, lbPairs, grandFinal }
+  const cellsOf = (rounds: Array<{ id: string }>, pairs: Pair[][]) =>
+    pairs.map((round, ri) => round.map((pair, i) => findCell(lookup, rounds[ri].id, i, pair)))
+
+  return {
+    ubPairs, lbPairs,
+    ubMatches: cellsOf(ubRounds, ubPairs),
+    lbMatches: cellsOf(lbRounds, lbPairs),
+    grandFinal,
+  }
 }
 
 export function buildLBRounds(
   phase: DEPhase,
   resolvedPairs?: ([string | null, string | null])[][],
   participants?: TournamentParticipant[],
+  cellMatches?: (ScoredMatch | undefined)[][],
 ): DEBracketRound[] {
   const { slots, rounds } = phase.lowerBracket
 
@@ -1638,8 +1832,9 @@ export function buildLBRounds(
   const getName = (fid: string | null): string | null => {
     if (!fid || !participants) return null
     const pt = participants.find(x => x.participantId === fid)
-    return pt ? participantName(pt) : null
+    return pt ? participantBracketName(pt) : null
   }
+  const fullNameOf = fullNameResolver(participants)
 
   let currentWinners = slots.length
   return rounds.map((round, ri) => {
@@ -1650,35 +1845,36 @@ export function buildLBRounds(
     const dropCount = round.dropdownsFrom ? (ubMatchCounts[round.dropdownsFrom] ?? 0) : 0
 
     const matchCount = Math.max(1, (currentWinners + dropCount) / 2)
+
+    // Заглушки раскладываются тем же `lbRoundSlots`, что и живые пары в
+    // генераторе и в `resolveDERoundPairs`. Раньше первый раунд брал прямые
+    // слоты парами подряд (0–1, 2–3), не глядя на дропауты, и в раунде, где
+    // места из групп ждут выбывших из UB, сетка до генерации показывала
+    // «место 4 против места 4» и «? против ?» вместо «место 4 против ↓ из UB».
+    const carried: BracketSlot[] = ri === 0
+      ? slots.map(s => formatSlotLabel(s.source, s.rank))
+      : Array.from({ length: currentWinners }, () => ({ label: 'Победитель LB' }))
+    const dropouts: BracketSlot[] | null = isDropout
+      ? Array.from({ length: dropCount }, () => ({ label: `↓ из ${dropFromRoundName ?? 'UB'}`, isDropdown: true }))
+      : null
+    const placeholders = lbRoundSlots(carried, dropouts)
     currentWinners = matchCount
+
+    // Известный участник заменяет заглушку целиком — без `sublabel` (см.
+    // `buildUBRounds`), но с пометкой выбывшего, если он пришёл из UB.
+    const slotAt = (pos: number, fid: string | null | undefined): BracketSlot => {
+      const placeholder = placeholders[pos] ?? { label: '?' }
+      const name = getName(fid ?? null)
+      if (!name) return placeholder
+      return placeholder.isDropdown ? { label: name, isDropdown: true } : { label: name }
+    }
 
     const matches: BracketMatchData[] = Array.from({ length: matchCount }, (_, i) => {
       const rp = resolvedPairs?.[ri]?.[i]
-      const topName = getName(rp?.[0] ?? null)
-      const botName = getName(rp?.[1] ?? null)
-
-      if (ri === 0 && slots.length > 0) {
-        const topFallback = formatSlotLabel(slots[i * 2]?.source ?? '?', slots[i * 2]?.rank ?? 1)
-        const botFallback = formatSlotLabel(slots[i * 2 + 1]?.source ?? '?', slots[i * 2 + 1]?.rank ?? 1)
-        return {
-          top:    topName ? { label: topName } : topFallback,
-          bottom: botName ? { label: botName } : botFallback,
-        }
-      }
-      if (isDropout) {
-        return {
-          top:    topName ? { label: topName } : { label: 'Победитель LB' },
-          bottom: botName
-            ? { label: botName, isDropdown: true }
-            : { label: `↓ из ${dropFromRoundName ?? 'UB'}`, isDropdown: true },
-        }
-      }
-      return {
-        top:    topName ? { label: topName } : { label: 'Победитель LB' },
-        bottom: botName ? { label: botName } : { label: 'Победитель LB' },
-      }
+      return { top: slotAt(i * 2, rp?.[0]), bottom: slotAt(i * 2 + 1, rp?.[1]) }
     })
 
-    return { name: round.name, matches, isDropout, dropFromRoundName }
+    const scored = markCellResults(matches, resolvedPairs?.[ri], cellMatches?.[ri], fullNameOf)
+    return { name: round.name, matches: markEmptySlots(scored, resolvedPairs?.[ri]), isDropout, dropFromRoundName }
   })
 }

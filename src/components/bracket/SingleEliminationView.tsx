@@ -1,4 +1,4 @@
-import type { BracketRoundData, BracketMatchData } from './bracketUtils'
+import type { BracketRoundData, BracketMatchData, BracketSlot } from './bracketUtils'
 
 // Fixed geometry constants
 const SLOT_H = 34   // height of one participant slot (px)
@@ -43,15 +43,15 @@ function MatchBox({ match, roundIndex }: MatchBoxProps) {
         background: '#fff',
         boxShadow: '0 1px 3px rgba(0,0,0,0.07)',
       }}>
-        <Slot label={match.top.label} sublabel={match.top.sublabel} />
+        <Slot slot={match.top} />
         <div style={{ height: 1, background: '#e8e8e8' }} />
-        <Slot label={match.bottom.label} sublabel={match.bottom.sublabel} />
+        <Slot slot={match.bottom} />
       </div>
     </div>
   )
 }
 
-function Slot({ label, sublabel }: { label: string; sublabel?: string }) {
+function Slot({ slot }: { slot: BracketSlot }) {
   return (
     <div style={{
       height: SLOT_H,
@@ -61,8 +61,17 @@ function Slot({ label, sublabel }: { label: string; sublabel?: string }) {
       gap: 6,
       fontSize: 13,
     }}>
-      <span style={{ flexGrow: 1, color: '#1a1a1a' }}>{label}</span>
-      {sublabel && <span style={{ color: '#999', fontSize: 11, whiteSpace: 'nowrap' }}>{sublabel}</span>}
+      <span style={{ flexGrow: 1, color: '#1a1a1a', fontWeight: slot.isWinner ? 700 : 400 }} title={slot.fullName}>{slot.label}</span>
+      {slot.sublabel && <span style={{ color: '#999', fontSize: 11, whiteSpace: 'nowrap' }}>{slot.sublabel}</span>}
+      {slot.score != null && (
+        <span style={{
+          fontVariantNumeric: 'tabular-nums',
+          fontWeight: slot.isWinner ? 700 : 400,
+          color: slot.isWinner ? 'var(--c-text)' : 'var(--c-text-muted)',
+        }}>
+          {slot.score}
+        </span>
+      )}
     </div>
   )
 }

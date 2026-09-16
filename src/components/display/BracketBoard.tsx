@@ -127,23 +127,30 @@ function RoundColumns({ rounds }: { rounds: BracketRoundData[] }) {
 }
 
 function SlotRow({ slot }: { slot: BracketSlot }) {
-  // Незанятый слот — это подпись вида «Группа A · место 1» либо «бай»: имени
-  // ещё нет, и выдавать её за участника нельзя.
-  const pending = slot.sublabel != null || slot.isBye
+  // Незанятый слот — это подпись вида «Группа A · место 1»: имени ещё нет, и
+  // выдавать её за участника нельзя. Признак — подпись места: у занятого слота
+  // её нет, там стоит имя.
+  const pending = slot.sublabel != null
   return (
     <div
       style={{
         padding: '0.35em 0.5em',
         fontWeight: pending ? 500 : 700,
-        color: slot.isBye ? '#4b5265' : pending ? MUTED : '#f5f7fa',
+        color: pending ? MUTED : '#f5f7fa',
         whiteSpace: 'nowrap',
         display: 'flex',
         gap: '0.4em',
         alignItems: 'baseline',
       }}
     >
-      <span>{slot.isBye ? 'бай' : slot.label}</span>
-      {slot.sublabel && <span style={{ fontSize: '0.75em', color: '#4b5265' }}>{slot.sublabel}</span>}
+      <span>{slot.label}</span>
+      {slot.sublabel && <span style={NOTE}>{slot.sublabel}</span>}
+      {/* Бай — метка рядом с подписью, а не вместо неё. Раньше слот выводился
+          как «бай · место 1»: зал видел место, но не видел, чьё оно, — а когда
+          участник определялся, вместо его имени всё равно стояло «бай». */}
+      {slot.isBye && <span style={NOTE}>· бай</span>}
     </div>
   )
 }
+
+const NOTE: React.CSSProperties = { fontSize: '0.75em', color: '#4b5265' }

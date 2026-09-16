@@ -1,0 +1,126 @@
+/* Карточка турнира: то, что осталось за пределами шапки, вкладок и секций.
+ *
+ * Экран разбит на разделы (`components/TournamentTabs.tsx`), поэтому здесь
+ * только состав участников и блок тестовых данных — всё остальное живёт в
+ * своих компонентах.
+ */
+
+.head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  margin-bottom: var(--sp-3);
+}
+
+.head h2 {
+  margin: 0;
+}
+
+/* ── Состав ───────────────────────────────────────────────────────────────
+ * Сетка, а не flex по строке: посев и клуб обязаны стоять в одной колонке у
+ * всех, иначе список из тридцати бойцов читается зигзагом.
+ */
+.roster {
+  max-width: 720px;
+  overflow: hidden;
+}
+
+.rosterRow {
+  display: grid;
+  grid-template-columns: 40px 1fr auto auto;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) var(--sp-4);
+  border-bottom: 1px solid var(--c-border);
+}
+
+.rosterRow:last-child {
+  border-bottom: 0;
+}
+
+.rosterRow:hover {
+  background: var(--gray-50);
+}
+
+/* Посев — номер, а не подпись: табличные цифры и выключка вправо, чтобы
+   двузначные не разъезжались с однозначными. */
+.seed {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--c-text-faint);
+  font-size: var(--fs-sm);
+}
+
+.club {
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+/* Кнопка снятия появляется по наведению на строку, но остаётся доступной с
+   клавиатуры: `:focus-within` держит её видимой при табуляции. */
+.rosterRow .remove {
+  opacity: 0;
+  transition: opacity var(--transition);
+}
+
+.rosterRow:hover .remove,
+.rosterRow:focus-within .remove {
+  opacity: 1;
+}
+
+.addRow {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: var(--sp-4);
+  max-width: 720px;
+}
+
+.addSelect {
+  min-width: 240px;
+  flex: 1;
+}
+
+.seedInput {
+  width: 64px;
+}
+
+/* ── Тестовые данные ──────────────────────────────────────────────────────
+ * Пунктир и приглушённый цвет — не украшение: эти кнопки создают случайных
+ * бойцов и проставляют случайные результаты, и рядом с настоящим турниром они
+ * должны выглядеть как строительные леса, а не как рабочее действие. Вне
+ * Development их нет вовсе (`lib/env.ts`).
+ */
+.test {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: var(--sp-8);
+  padding: var(--sp-3);
+  border: 1px dashed var(--c-border-strong);
+  border-radius: var(--radius-md);
+  max-width: 720px;
+}
+
+.testLabel {
+  font-size: var(--fs-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-faint);
+  margin-right: var(--sp-1);
+}
+
+/* ── Генерация этапов ─────────────────────────────────────────────────────
+ * Стоит над сеткой: это то, что делают, глядя на неё («раунд доигран — соберите
+ * следующий»), а не отдельная настройка турнира.
+ */
+.generate {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-4);
+}

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { useLocation, useParams } from 'react-router-dom'
 import { useState, useEffect, useMemo } from 'react'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
@@ -7,30 +7,28 @@ import { encountersApi } from '../api/encounters'
 import { teamsApi } from '../api/teams'
 import { fightersApi } from '../api/fighters'
 import type { CreateMatchRequest, Match, TournamentStatus } from '../api/types'
-import { participantName, participantClub, TOURNAMENT_STATUS_LABELS } from '../api/types'
+import { participantName, participantClub } from '../api/types'
+import TournamentHeader from '../components/TournamentHeader'
+import TournamentTabs from '../components/TournamentTabs'
+import { tabFromPathname } from '../lib/tournamentTabs'
 import TournamentFormatSection from '../components/TournamentFormatSection'
 import TeamsSection from '../components/TeamsSection'
-import EncountersSection from '../components/EncountersSection'
 import PistesSection from '../components/PistesSection'
+import { usePistes } from '../components/usePistes'
+import s from './TournamentDetailPage.module.css'
 import { groupsApi, type SaveGroupItem } from '../api/groups'
 import { isProduction } from '../lib/env'
 import {
-  buildSwissPool, calculateGroupStandings, createCellLookup, decidedWinner,
-  encountersToStandingsMatches, grandFinalHint, isFinishedMatch, matchesOfPhase, placementsOf,
-  lbRoundSlots, planSwissNextRound, resolveGrandFinalSeries,
+  buildSwissPool, calculateGroupStandings, cellParticipants, createCellLookup, decidedWinner,
+  encountersToStandingsMatches, findCell, grandFinalHint, isEmptySlot, isFinishedMatch,
+  matchesOfPhase, pairLoser, pairWinner, placementsOf,
+  lbRoundSlots, planSwissNextRound, resolveBracketSlot, resolveGrandFinalSeries,
   resolveSourcePhaseGroups, resolvePlayoffSlots, seRounds,
   GRAND_FINAL_RESET_ROUND_ID, GRAND_FINAL_ROUND_ID, THIRD_PLACE_ROUND_ID,
 } from '../components/bracket/bracketUtils'
 
 // Экраны табло, кроме боя. Порядок и подписи совпадают с `BOARD_VIEWS`
 // (BoardFrame): там это клавиши 1–5, здесь — ссылки.
-const DISPLAY_BOARDS = [
-  { path: '/info', label: '🖵 Заставка', title: 'Название турнира и номинация — для перерывов' },
-  { path: '/list', label: '🖵 Участники', title: 'Список участников на весь экран' },
-  { path: '/groups', label: '🖵 Группы', title: 'Составы групп и положение в них' },
-  { path: '/bracket', label: '🖵 Сетка', title: 'Сетка плейофф на весь экран' },
-]
-
 // Flow: Draft (формат/участники/группы) → Scheduled (бои сгенерированы, группы
 // заблокированы) → Active (бои идут). Откаты к Draft удаляют бои на сервере и
 // требуют подтверждения.
@@ -73,14 +71,12 @@ function generationError(err: unknown, fallback: string): string {
   return e?.problem?.detail ?? fallback
 }
 
-const TEST_BTN: React.CSSProperties = {
-  fontSize: '0.8em', color: '#999', background: 'none',
-  border: '1px dashed #ccc', borderRadius: 4, padding: '3px 10px', cursor: 'pointer',
-}
-
 export default function TournamentDetailPage() {
   const { id } = useParams<{ id: string }>()
   const qc = useQueryClient()
+  // Раздел берётся из адреса, а не из состояния: вкладка переживает F5 и
+  // открывается в новой вкладке средним кликом (`components/TournamentTabs.tsx`).
+  const tab = tabFromPathname(useLocation().pathname)
 
   const { data: tournament, isLoading } = useQuery({
     queryKey: ['tournaments', id],
@@ -120,6 +116,10 @@ export default function TournamentDetailPage() {
     queryFn: () => groupsApi.list(id!),
     enabled: !!id,
   })
+
+  // Ристалища нужны здесь только ради счётчика на вкладке — сам раздел
+  // запрашивает их сам, и TanStack отдаёт обоим один и тот же кэш.
+  const { data: pistes } = usePistes(id)
 
   // Ячейки сетки: какая встреча стоит в `(фаза, раунд, слот)` (B-5). Резолв идёт
   // по ним, а не по паре участников. Пустой список = турнир, созданный до
@@ -505,25 +505,19 @@ export default function TournamentDetailPage() {
       const groupStandings = calculateGroupStandings(
         rrPhase, groupAssignments, matchesOfPhase(rrPhase.id, allTMs, placements))
 
-      const resolveSlot = (source: string, rank: number): string | null => {
-        const parts = source.split('.')
-        if (parts.length < 2) return null
-        const groupIdx = parts[1].charCodeAt(0) - 65  // 'A'→0, 'B'→1, …
-        return groupStandings[groupIdx]?.[rank - 1]?.fighterId ?? null
-      }
+      // Места, которого в группе нет (заявилось меньше, чем рассчитан формат),
+      // резолвится в пустой слот: его соперник проходит баем, а не ждёт вечно.
+      const resolveSlot = (source: string, rank: number): string | null =>
+        resolveBracketSlot(groupStandings, source, rank)
 
       // В DE переигровки штатны: одногруппники сходятся в UB и LB, а гранд-финал
       // и матч-сброс — это вообще одна пара подряд. Поэтому встреча ищется строго
       // по ячейке `(фаза, раунд, слот)`; пара осталась подписью (B-5).
       const lookup = createCellLookup(phaseId, allTMs, placements)
-      const matchWinner = (roundId: string, slot: number, f1: string, f2: string): string | null =>
-        decidedWinner(lookup.find(roundId, slot, f1, f2))
-      const matchLoser = (roundId: string, slot: number, f1: string, f2: string): string | null => {
-        const m = lookup.find(roundId, slot, f1, f2)
-        if (m && decidedWinner(m))
-          return (m.fighter1Id === m.winnerId ? m.fighter2Id : m.fighter1Id) ?? null
-        return null
-      }
+      const winnerOf = (roundId: string, slot: number, pair: Pair): string | null =>
+        pairWinner(pair, findCell(lookup, roundId, slot, pair))
+      const loserOf = (roundId: string, slot: number, pair: Pair): string | null =>
+        pairLoser(pair, findCell(lookup, roundId, slot, pair))
 
       // Resolve initial fighters
       const ubDirectSlots = ubSlotDefs.filter(s => !s.entersAt).map(s => resolveSlot(s.source, s.rank))
@@ -546,8 +540,7 @@ export default function TournamentDetailPage() {
 
         for (let ri = 1; ri < ubRounds.length; ri++) {
           const byes = ubByesByRound[ubRounds[ri].id] ?? []
-          const prevWinners = ubRoundPairs[ri - 1].map(([f1, f2], i) =>
-            (f1 && f2) ? matchWinner(ubRounds[ri - 1].id, i, f1, f2) : null)
+          const prevWinners = ubRoundPairs[ri - 1].map((pair, i) => winnerOf(ubRounds[ri - 1].id, i, pair))
           let pairs: Pair[]
           if (byes.length > 0) {
             pairs = prevWinners.map((w, i) => [w, byes[i] ?? null] as Pair)
@@ -567,8 +560,7 @@ export default function TournamentDetailPage() {
         if (!from) return null
         const ubRi = ubRounds.findIndex(r => r.id === from)
         if (ubRi < 0 || !ubRoundPairs[ubRi]) return null
-        return ubRoundPairs[ubRi].map(([f1, f2], i) =>
-          (f1 && f2) ? matchLoser(ubRounds[ubRi].id, i, f1, f2) : null)
+        return ubRoundPairs[ubRi].map((pair, i) => loserOf(ubRounds[ubRi].id, i, pair))
       }
       const toPairs = (slots: (string | null)[]): Pair[] => {
         const pairs: Pair[] = []
@@ -580,21 +572,21 @@ export default function TournamentDetailPage() {
       {
         lbRoundPairs.push(toPairs(lbRoundSlots(lbDirectSlots, dropoutsFor(0))))
         for (let ri = 1; ri < lbRounds.length; ri++) {
-          const prevWinners = lbRoundPairs[ri - 1].map(([f1, f2], i) =>
-            (f1 && f2) ? matchWinner(lbRounds[ri - 1].id, i, f1, f2) : null)
+          const prevWinners = lbRoundPairs[ri - 1].map((pair, i) => winnerOf(lbRounds[ri - 1].id, i, pair))
           lbRoundPairs.push(toPairs(lbRoundSlots(prevWinners, dropoutsFor(ri))))
         }
       }
 
       // Helpers. Раунд адресуется своим id, ячейка — индексом пары в раунде.
+      // Пара двух пустых слотов закрыта сразу — играть в ней некому.
       const isComplete = (pairs: Pair[], roundId: string): boolean =>
-        pairs.every(([f1, f2], i) => !!decidedWinner(lookup.find(roundId, i, f1, f2)))
+        pairs.every((pair, i) => winnerOf(roundId, i, pair) != null)
       // Двойное поражение — бой законченный (АР-16), «незавершённым» он не
       // считается. Но и победителя из него нет, поэтому `isComplete` его не
       // засчитывает, и обход останавливается — с объяснением ниже.
       const hasUnfinished = (pairs: Pair[], roundId: string): boolean =>
-        pairs.some(([f1, f2], i) => {
-          const m = lookup.find(roundId, i, f1, f2)
+        pairs.some((pair, i) => {
+          const m = findCell(lookup, roundId, i, pair)
           return !!(m && !isFinishedMatch(m))
         })
 
@@ -602,8 +594,7 @@ export default function TournamentDetailPage() {
         const scan = (rows: Pair[][], rounds: Array<{ id: string; name: string }>) => {
           for (let ri = 0; ri < rows.length && ri < rounds.length; ri++) {
             for (let i = 0; i < rows[ri].length; i++) {
-              const [f1, f2] = rows[ri][i]
-              if (lookup.find(rounds[ri].id, i, f1, f2)?.status === 'DoubleLoss') {
+              if (findCell(lookup, rounds[ri].id, i, rows[ri][i])?.status === 'DoubleLoss') {
                 return `${rounds[ri].name}, пара ${i + 1}`
               }
             }
@@ -616,16 +607,14 @@ export default function TournamentDetailPage() {
       const creates: CreateMatchRequest[] = []
       const generateRound = (pairs: Pair[], roundId: string): boolean => {
         let made = false
-        pairs.forEach(([f1, f2], i) => {
-          if (!f1 || !f2) return
-          if (!lookup.find(roundId, i, f1, f2)) {
-            creates.push({
-              fighter1Id: f1,
-              fighter2Id: f2,
-              placement: { phaseId, roundId, slotIndex: i },
-            })
-            made = true
-          }
+        pairs.forEach((pair, i) => {
+          // Пара с одним пустым слотом — бай: встреча без соперника, бэкенд сразу
+          // закрывает её победой. Раньше такая пара молча пропускалась, раунд не
+          // закрывался, и сетка дальше не строилась.
+          const fighters = cellParticipants(pair)
+          if (!fighters || findCell(lookup, roundId, i, pair)) return
+          creates.push({ ...fighters, placement: { phaseId, roundId, slotIndex: i } })
+          made = true
         })
         return made
       }
@@ -662,8 +651,9 @@ export default function TournamentDetailPage() {
       const bracketFinalWinner = (round: { id: string } | undefined, pairs: Pair[][]): string | null => {
         if (!round || pairs.length === 0) return null
         const pair = pairs[pairs.length - 1][0]
-        const m = lookup.find(round.id, 0, pair?.[0], pair?.[1])
-        return m?.status === 'Completed' && m.winnerId ? m.winnerId : null
+        if (!pair) return null
+        const winner = winnerOf(round.id, 0, pair)
+        return isEmptySlot(winner) ? null : winner
       }
 
       const gfSeries = resolveGrandFinalSeries(
@@ -913,222 +903,82 @@ export default function TournamentDetailPage() {
 
   return (
     <div>
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, flexWrap: 'wrap' }}>
-        <h1 style={{ margin: 0 }}>{tournament.name}</h1>
-        {/* Табло для зала (АР-14): вкладка того же браузера на второй монитор.
-            Показывает бой, выведенный кнопкой с карточки боя, иначе начатый
-            последним. Для нескольких площадок есть табло ристалища (АР-17) —
-            ссылки на них в секции ристалищ ниже. */}
-        <a
-          href={`/display/tournament/${tournament.id}`}
-          target="_blank"
-          rel="noopener"
-          title="Табло зала: показывает бой, выведенный кнопкой «Вывести на табло зала» с карточки боя, иначе начатый последним. Если бои идут на нескольких площадках, заведите ристалища и откройте табло каждого — оно переключается само."
-          style={{ color: '#888', fontSize: '0.9em', whiteSpace: 'nowrap' }}
-        >
-          🖵 Табло для зала
-        </a>
-        {/* Остальные экраны зала: на самом табло они переключаются клавишами
-            1–5 и стрелками, но открыть сразу нужный тоже надо уметь. */}
-        {DISPLAY_BOARDS.map(b => (
-          <a
-            key={b.path}
-            href={`/display/tournament/${tournament.id}${b.path}`}
-            target="_blank"
-            rel="noopener"
-            title={b.title}
-            style={{ color: '#aaa', fontSize: '0.85em', whiteSpace: 'nowrap' }}
-          >
-            {b.label}
-          </a>
-        ))}
-      </div>
-      {tournament.nomination && <p>Номинация: {tournament.nomination}</p>}
-      {tournament.description && <p>{tournament.description}</p>}
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-        <span>Статус: <strong>{TOURNAMENT_STATUS_LABELS[tournament.status]}</strong></span>
-        {transitions.map(t => (
-          <button
-            key={t.status}
-            onClick={() => {
-              if (t.confirm && !window.confirm(t.confirm)) return
-              statusMut.mutate(t.status)
-            }}
-            disabled={statusMut.isPending}
-          >
-            {t.label}
-          </button>
-        ))}
-      </div>
-
-      <p>Даты: {tournament.startDate} — {tournament.endDate}</p>
-
-      <TournamentFormatSection
-        tournamentId={id!}
-        status={tournament.status}
-        participants={tournament.participants}
-        defaultFightDurationSeconds={tournament.defaultRoundDurationSeconds}
-        allMatches={tournamentMatches}
-        encounters={tournamentEncounters}
-        placements={placements}
-        groupsGenerating={generateMut.isPending}
-        generateGroupsLabel={isTeam ? 'Сформировать встречи группового этапа' : 'Сформировать бои группового этапа'}
-        onGenerateGroups={(phaseId, groups) => generateMut.mutate({ phaseId, groups })}
+      <TournamentHeader
+        tournament={tournament}
+        transitions={transitions}
+        onTransition={status => statusMut.mutate(status)}
+        transitionPending={statusMut.isPending}
       />
 
-      {/* Площадки турнира (АР-17). Рядом с участниками и форматом: это такая же
-          настройка турнира, и заводят её до боёв. */}
-      <PistesSection tournamentId={id!} />
+      <TournamentTabs
+        tournamentId={id!}
+        active={tab}
+        participantKind={tournament.participantKind}
+        counts={{
+          roster: tournament.participants.length,
+          // У командного турнира вкладка перечисляет серии, а `matchesCount`
+          // считает боуты внутри них: девятка на вкладке против одной строки
+          // на экране — обещание, которого раздел не выполняет.
+          matches: isTeam ? tournamentEncounters?.length : tournament.matchesCount,
+          pistes: pistes?.length,
+        }}
+      />
 
-      <h2>Встречи {tournament.matchesCount > 0 && `(${tournament.matchesCount})`}</h2>
-
-      {!isTeam && canGeneratePlayoff && sePhases.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          {sePhases.map(phase => (
-            <button
-              key={phase.id}
-              onClick={() => generatePlayoffMut.mutate(phase.id)}
-              disabled={generatePlayoffMut.isPending}
-              title="Сгенерировать встречи текущего раунда плейофф по итогам предыдущего"
-            >
-              {generatePlayoffMut.isPending ? '…' : `⚙ Сгенерировать плейофф: ${phase.name}`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {isTeam && canGeneratePlayoff && sePhases.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          {sePhases.map(phase => (
-            <button
-              key={phase.id}
-              onClick={() => generateTeamPlayoffMut.mutate(phase.id)}
-              disabled={generateTeamPlayoffMut.isPending}
-              title="Сгенерировать командные встречи текущего раунда плейофф по итогам предыдущего"
-            >
-              {generateTeamPlayoffMut.isPending ? '…' : `⚙ Сгенерировать плейофф: ${phase.name}`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!isTeam && canGeneratePlayoff && dePhases.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          {dePhases.map(phase => (
-            <button
-              key={phase.id}
-              onClick={() => generateDEMut.mutate(phase.id)}
-              disabled={generateDEMut.isPending}
-              title="Сгенерировать следующий раунд double elimination (UB и LB независимо)"
-            >
-              {generateDEMut.isPending ? '…' : `⚙ Сгенерировать DE плейофф: ${phase.name}`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {!isTeam && canGenerateSwiss && swissPhases.length > 0 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-          {swissPhases.map(phase => (
-            <button
-              key={phase.id}
-              onClick={() => generateSwissMut.mutate(phase.id)}
-              disabled={generateSwissMut.isPending}
-              title="Сгенерировать пары следующего тура швейцарки по текущей таблице"
-            >
-              {generateSwissMut.isPending ? '…' : `⚙ Сгенерировать тур: ${phase.name}`}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-        <Link to={`/tournaments/${id}/matches`}>Смотреть все встречи →</Link>
-        {!isTeam && !isProduction && (
-          <button
-            onClick={() => randomResultsMut.mutate()}
-            disabled={randomResultsMut.isPending}
-            title="Тестовая функция: проставить случайные результаты всем незавершённым боям"
-            style={{ fontSize: '0.8em', color: '#999', background: 'none', border: '1px dashed #ccc', borderRadius: 4, padding: '3px 10px', cursor: 'pointer' }}
-          >
-            {randomResultsMut.isPending ? '…' : '🎲 Случайные результаты (тест)'}
-          </button>
-        )}
-      </div>
-
-      {isTeam ? (
+      {/* ── Состав ─────────────────────────────────────────────────────── */}
+      {tab === 'roster' && (isTeam ? (
         <>
-          {/* Тестовые кнопки — только вне прода (см. lib/env.ts): на живом
-              турнире случайные команды и результаты рядом с настоящими данными
-              это заряженное ружьё. */}
-          {!isProduction && (
-          <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center', margin: '8px 0' }}>
-            <span style={{ color: '#999', fontSize: '0.8em' }}>Тест:</span>
-            {[4, 8, 16].map(n => (
-              <button
-                key={n}
-                onClick={() => addRandomTeamsMut.mutate(n)}
-                disabled={addRandomTeamsMut.isPending}
-                title={`Создать и зарегистрировать ${n} случайных команд с полными составами`}
-                style={TEST_BTN}
-              >
-                {addRandomTeamsMut.isPending ? '…' : `+${n} команд`}
-              </button>
-            ))}
-            <button
-              onClick={() => randomTeamResultsMut.mutate()}
-              disabled={randomTeamResultsMut.isPending}
-              title="Проставить случайные результаты всем незавершённым командным встречам"
-              style={TEST_BTN}
-            >
-              {randomTeamResultsMut.isPending ? '…' : '🎲 Случайные результаты'}
-            </button>
-          </div>
-          )}
           <TeamsSection tournamentId={id!} participants={tournament.participants} />
-          <EncountersSection tournamentId={id!} participants={tournament.participants} />
-        </>
-      ) : (
-        <>
-          <h2>
-            Участники ({tournament.participants.length})
-            <span style={{ marginLeft: 12, display: 'inline-flex', gap: 6 }}>
-              {!isProduction && [8, 16, 32, 64].map(n => (
+          {!isProduction && (
+            <div className={s.test}>
+              <span className={s.testLabel}>Тестовые данные</span>
+              {[4, 8, 16].map(n => (
                 <button
                   key={n}
-                  onClick={() => addRandomFightersMut.mutate(n)}
-                  disabled={addRandomFightersMut.isPending}
-                  title={`Тестовая функция: создать и добавить ${n} случайных бойцов`}
-                  style={{ fontSize: '0.8em', color: '#999', background: 'none', border: '1px dashed #ccc', borderRadius: 4, padding: '3px 10px', cursor: 'pointer' }}
+                  className="btn-quiet btn-sm"
+                  onClick={() => addRandomTeamsMut.mutate(n)}
+                  disabled={addRandomTeamsMut.isPending}
+                  title={`Создать и зарегистрировать ${n} случайных команд с полными составами`}
                 >
-                  {addRandomFightersMut.isPending ? '…' : `+${n} бойцов (тест)`}
+                  {addRandomTeamsMut.isPending ? '…' : `+${n} команд`}
                 </button>
               ))}
-            </span>
-          </h2>
+              <button
+                className="btn-quiet btn-sm"
+                onClick={() => randomTeamResultsMut.mutate()}
+                disabled={randomTeamResultsMut.isPending}
+                title="Проставить случайные результаты всем незавершённым командным встречам"
+              >
+                {randomTeamResultsMut.isPending ? '…' : '🎲 Случайные результаты'}
+              </button>
+            </div>
+          )}
+        </>
+      ) : (
+        <section>
+          <div className={s.head}>
+            <h2>Участники ({tournament.participants.length})</h2>
+          </div>
 
           {tournament.participants.length === 0 ? (
-            <p style={{ color: '#888' }}>Участников нет</p>
+            <p className="empty">
+              Участников нет. Добавьте бойцов — без состава ни группы, ни сетку не собрать.
+            </p>
           ) : (
-            <ul style={{ listStyle: 'none', padding: 0 }}>
+            <ul className={`card ${s.roster}`}>
               {tournament.participants.map(p => (
-                <li key={p.participantId} style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-                  <span>
-                    {participantName(p)}
-                    {p.seed != null && <span style={{ color: '#888', marginLeft: 6 }}>#{p.seed}</span>}
-                    {participantClub(p) && <span style={{ color: '#888', marginLeft: 6 }}>({participantClub(p)})</span>}
-                  </span>
+                <li key={p.participantId} className={s.rosterRow}>
+                  <span className={s.seed}>{p.seed != null ? `#${p.seed}` : '—'}</span>
+                  <span>{participantName(p)}</span>
+                  <span className={s.club}>{participantClub(p)}</span>
                   <button
+                    className={`btn-danger btn-sm ${s.remove}`}
                     onClick={() => {
                       // Вне черновика снятие — не правка списка, а вмешательство
                       // в идущий турнир: бои снятого остаются, а заявить его
                       // обратно можно только новым участником, который в
                       // сохранённые группы уже не вернётся. Спрашиваем.
                       if (tournament.status !== 'Draft' && !window.confirm(
-                        `Снять «${participantName(p)}» с турнира?
-
-` +
+                        `Снять «${participantName(p)}» с турнира?\n\n` +
                         'Турнир уже не в черновике: созданные бои этого участника останутся в списке ' +
                         'встреч — их придётся отменить вручную. Повторная заявка создаст нового ' +
                         'участника, и в сохранённый состав групп он сам не вернётся.'
@@ -1136,7 +986,6 @@ export default function TournamentDetailPage() {
                       removeParticipantMut.mutate(p.participantId)
                     }}
                     disabled={removeParticipantMut.isPending}
-                    style={{ color: '#c00', background: 'none', border: 'none', cursor: 'pointer', fontSize: '0.85em' }}
                     title="Снять с турнира"
                   >
                     Снять
@@ -1148,14 +997,14 @@ export default function TournamentDetailPage() {
 
           {available.length > 0 && (
             <form
+              className={s.addRow}
               onSubmit={e => { e.preventDefault(); if (selectedFighterId) addParticipantMut.mutate() }}
-              style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 8 }}
             >
               <select
+                className={s.addSelect}
                 value={selectedFighterId}
                 onChange={e => setSelectedFighterId(e.target.value)}
                 required
-                style={{ minWidth: 200 }}
               >
                 <option value="">— выбрать бойца —</option>
                 {available.map(f => (
@@ -1164,23 +1013,128 @@ export default function TournamentDetailPage() {
                   </option>
                 ))}
               </select>
-              <label style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <label className="row">
                 Посев
                 <input
                   type="number" min={1} value={seed}
                   onChange={e => setSeed(e.target.value)}
                   placeholder="—"
-                  style={{ width: 52 }}
+                  className={s.seedInput}
                 />
               </label>
-              <button type="submit" disabled={!selectedFighterId || addParticipantMut.isPending}>
+              <button type="submit" className="btn-primary" disabled={!selectedFighterId || addParticipantMut.isPending}>
                 + Добавить
               </button>
-              {addParticipantMut.isError && <span style={{ color: '#c00' }}>Ошибка</span>}
+              {addParticipantMut.isError && <span className="error">Не удалось добавить</span>}
             </form>
           )}
+
+          {!isProduction && (
+            <div className={s.test}>
+              <span className={s.testLabel}>Тестовые данные</span>
+              {[8, 16, 32, 64].map(n => (
+                <button
+                  key={n}
+                  className="btn-quiet btn-sm"
+                  onClick={() => addRandomFightersMut.mutate(n)}
+                  disabled={addRandomFightersMut.isPending}
+                  title={`Создать и добавить ${n} случайных бойцов`}
+                >
+                  {addRandomFightersMut.isPending ? '…' : `+${n} бойцов`}
+                </button>
+              ))}
+              <button
+                className="btn-quiet btn-sm"
+                onClick={() => randomResultsMut.mutate()}
+                disabled={randomResultsMut.isPending}
+                title="Проставить случайные результаты всем незавершённым боям"
+              >
+                {randomResultsMut.isPending ? '…' : '🎲 Случайные результаты'}
+              </button>
+            </div>
+          )}
+        </section>
+      ))}
+
+      {/* ── Формат ─────────────────────────────────────────────────────── */}
+      {tab === 'format' && (
+        <TournamentFormatSection
+          tournamentId={id!}
+          status={tournament.status}
+          participants={tournament.participants}
+          defaultFightDurationSeconds={tournament.defaultRoundDurationSeconds}
+          view="format"
+        />
+      )}
+
+      {/* ── Сетка ──────────────────────────────────────────────────────── */}
+      {tab === 'bracket' && (
+        <>
+          {/* Генерация следующего этапа стоит над сеткой: решение принимают,
+              глядя на неё. Групповые бои формируются из панели групп внутри
+              самой сетки (только в черновике). */}
+          {(sePhases.length > 0 || dePhases.length > 0 || swissPhases.length > 0) && (
+            <div className={s.generate}>
+              {canGeneratePlayoff && sePhases.map(phase => (
+                <button
+                  key={phase.id}
+                  className="btn-primary"
+                  onClick={() => (isTeam ? generateTeamPlayoffMut : generatePlayoffMut).mutate(phase.id)}
+                  disabled={generatePlayoffMut.isPending || generateTeamPlayoffMut.isPending}
+                  title="Сгенерировать встречи текущего раунда плейофф по итогам предыдущего"
+                >
+                  {generatePlayoffMut.isPending || generateTeamPlayoffMut.isPending
+                    ? '…'
+                    : `⚙ Собрать плейофф: ${phase.name}`}
+                </button>
+              ))}
+              {/* DE и швейцарка пока только в личных турнирах: командной
+                  генерации для них на фронте нет. */}
+              {!isTeam && canGeneratePlayoff && dePhases.map(phase => (
+                <button
+                  key={phase.id}
+                  className="btn-primary"
+                  onClick={() => generateDEMut.mutate(phase.id)}
+                  disabled={generateDEMut.isPending}
+                  title="Сгенерировать следующий раунд double elimination (UB и LB независимо)"
+                >
+                  {generateDEMut.isPending ? '…' : `⚙ Собрать раунд DE: ${phase.name}`}
+                </button>
+              ))}
+              {!isTeam && canGenerateSwiss && swissPhases.map(phase => (
+                <button
+                  key={phase.id}
+                  className="btn-primary"
+                  onClick={() => generateSwissMut.mutate(phase.id)}
+                  disabled={generateSwissMut.isPending}
+                  title="Сгенерировать пары следующего тура швейцарки по текущей таблице"
+                >
+                  {generateSwissMut.isPending ? '…' : `⚙ Собрать тур: ${phase.name}`}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <TournamentFormatSection
+            tournamentId={id!}
+            status={tournament.status}
+            participants={tournament.participants}
+            defaultFightDurationSeconds={tournament.defaultRoundDurationSeconds}
+            allMatches={tournamentMatches}
+            encounters={tournamentEncounters}
+            placements={placements}
+            view="bracket"
+            groupsGenerating={generateMut.isPending}
+            generateGroupsLabel={isTeam ? 'Сформировать встречи группового этапа' : 'Сформировать бои группового этапа'}
+            onGenerateGroups={(phaseId, groups) => generateMut.mutate({ phaseId, groups })}
+          />
         </>
       )}
+
+      {/* ── Ристалища ──────────────────────────────────────────────────── */}
+      {/* Площадки — такая же настройка турнира, как формат: их заводят до боёв
+          (АР-17, docs/09). */}
+      {tab === 'pistes' && <PistesSection tournamentId={id!} />}
     </div>
   )
 }

@@ -5,6 +5,7 @@ import TournamentsPage from './pages/TournamentsPage'
 import TournamentCreatePage from './pages/TournamentCreatePage'
 import TournamentDetailPage from './pages/TournamentDetailPage'
 import TournamentMatchesPage from './pages/TournamentMatchesPage'
+import MatchCreatePage from './pages/MatchCreatePage'
 import FightersPage from './pages/FightersPage'
 import MatchPage from './pages/MatchPage'
 import EncounterPage from './pages/EncounterPage'
@@ -49,8 +50,16 @@ export default function App() {
         <Route element={<Layout />}>
           <Route index element={<TournamentsPage />} />
           <Route path="admin/tournaments/new" element={<TournamentCreatePage />} />
+          {/* Разделы турнира — отдельными адресами, а не состоянием компонента:
+              вкладка переживает F5, открывается средним кликом и кладётся в
+              закладку (`components/TournamentTabs.tsx`). Перечислены явно, без
+              `:tab`, чтобы не спорить с `matches` за один и тот же сегмент. */}
           <Route path="tournaments/:id" element={<TournamentDetailPage />} />
+          <Route path="tournaments/:id/format" element={<TournamentDetailPage />} />
+          <Route path="tournaments/:id/bracket" element={<TournamentDetailPage />} />
+          <Route path="tournaments/:id/pistes" element={<TournamentDetailPage />} />
           <Route path="tournaments/:id/matches" element={<TournamentMatchesPage />} />
+          <Route path="tournaments/:id/matches/new" element={<MatchCreatePage />} />
           <Route path="fighters" element={<FightersPage />} />
           <Route path="matches/:id" element={<MatchPage />} />
           <Route path="encounters/:id" element={<EncounterPage />} />

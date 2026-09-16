@@ -14,25 +14,8 @@ import PisteAssign from '../components/PisteAssign'
 import { usePistes } from '../components/usePistes'
 import { pisteBoardPath } from '../lib/pisteBoard'
 import { SIDE1, SIDE2 } from '../lib/sideColors'
-
-const BOUT_STATUS_LABEL: Record<MatchStatus, string> = {
-  Scheduled: 'Запланирован',
-  InProgress: 'Идёт',
-  Completed: 'Завершён',
-  Cancelled: 'Отменён',
-  WalkoverWin: 'Тех. победа',
-  DoubleLoss: 'Двойное поражение',
-}
-const BOUT_STATUS_COLOR: Record<MatchStatus, string> = {
-  Scheduled: '#888',
-  InProgress: '#0077cc',
-  Completed: '#080',
-  Cancelled: '#aaa',
-  WalkoverWin: '#080',
-  // Отличим и от «завершён» (зелёный), и от «отменён» (серый): бой был, но
-  // результата у него нет.
-  DoubleLoss: '#b3261e',
-}
+import MatchStatusBadge from '../components/MatchStatusBadge'
+import styles from './EncounterPage.module.css'
 
 export default function EncounterPage() {
   const { id } = useParams<{ id: string }>()
@@ -205,21 +188,19 @@ export default function EncounterPage() {
   const encLabel = (e: typeof encounter) => `${teamName(e.participant1Id)} – ${teamName(e.participant2Id)}`
 
   return (
-    <div style={{ maxWidth: 760, margin: '0 auto', padding: '0 16px' }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '12px 0 4px', fontSize: '0.9em', flexWrap: 'wrap' }}>
-        <Link to={`/tournaments/${encounter.tournamentId}`} style={{ color: '#888', whiteSpace: 'nowrap' }}>
+    <div className={styles.page}>
+      <div className="crumbs">
+        <Link to={`/tournaments/${encounter.tournamentId}`}>
           ← {tournament?.name ?? 'Турнир'}
         </Link>
-        {myGroup?.label != null && (
-          <span style={{ color: '#888' }}>· Группа {myGroup.label}</span>
-        )}
+        {myGroup?.label != null && <span className="faint">· Группа {myGroup.label}</span>}
         {encPiste && (
           <a
             href={pisteBoardPath(encPiste.id)}
             target="_blank"
             rel="noopener"
             title="Табло площадки: показывает бой, идущий на этом ристалище, — вся серия идёт здесь же. Переоткрывать на каждый боут не нужно."
-            style={{ color: '#1976d2', whiteSpace: 'nowrap' }}
+            style={{ color: 'var(--c-link)' }}
           >
             🖵 Табло ристалища «{encPiste.name}»
           </a>
@@ -229,28 +210,28 @@ export default function EncounterPage() {
           target="_blank"
           rel="noopener"
           title="Табло зала: показывает бой, выведенный кнопкой «Вывести на табло зала», иначе начатый последним."
-          style={{ color: '#888', whiteSpace: 'nowrap' }}
         >
           🖵 Табло зала (следует за выбором)
         </a>
-        <span style={{ flex: 1 }} />
+        <span className="grow" />
         {prevEnc && (
-          <Link to={`/encounters/${prevEnc.id}`} title={encLabel(prevEnc)} style={{ color: '#888', whiteSpace: 'nowrap' }}>
+          <Link to={`/encounters/${prevEnc.id}`} title={encLabel(prevEnc)}>
             ← {encLabel(prevEnc)}
           </Link>
         )}
-        {prevEnc && nextEnc && <span style={{ color: '#ddd' }}>|</span>}
+        {prevEnc && nextEnc && <span className="crumbs-sep">|</span>}
         {nextEnc && (
+          // Следующая встреча выделена, пока она не сыграна: это ближайшее
+          // действие оператора, и по цвету видно, началась она или ждёт.
           <Link
             to={`/encounters/${nextEnc.id}`}
             title={encLabel(nextEnc)}
             style={{
-              whiteSpace: 'nowrap',
               fontWeight:
                 nextEnc.status !== 'Completed' && nextEnc.status !== 'DoubleLoss' ? 600 : undefined,
-              color: nextEnc.status === 'Scheduled' ? '#1976d2'
-                : nextEnc.status === 'InProgress' ? '#2e7d32'
-                : '#888',
+              color: nextEnc.status === 'Scheduled' ? 'var(--c-link)'
+                : nextEnc.status === 'InProgress' ? 'var(--c-success)'
+                : undefined,
             }}
           >
             {encLabel(nextEnc)} →
@@ -259,36 +240,25 @@ export default function EncounterPage() {
       </div>
 
       {/* Header: teams + aggregate score */}
-      <div style={{
-        display: 'flex', alignItems: 'center', gap: 16, padding: '18px 20px',
-        border: '1px solid #e0e0e0', borderRadius: 8, background: '#fafafa', margin: '4px 0 16px',
-      }}>
+      <div className={`card ${styles.score}`}>
         {/* Стороны те же, что в боутах ниже и на табло: команда 1 — синяя,
             команда 2 — красная. Боут наследует сторону от своей команды, поэтому
             судья видит один и тот же цвет от серии до карточки боя. */}
-        <div style={{ flex: 1, textAlign: 'right', fontSize: '1.25em', fontWeight: 700, color: SIDE1.text }}>{name1}</div>
-        <div style={{ textAlign: 'center', minWidth: 150 }}>
-          <div style={{ fontSize: '3em', fontWeight: 900, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>
+        <div className={`${styles.team} ${styles.team1}`} style={{ color: SIDE1.text }}>{name1}</div>
+        <div className={styles.total}>
+          <div className={styles.totalValue}>
             <span style={{ color: SIDE1.text }}>{encounter.score1}</span>
-            <span style={{ color: '#ccc', margin: '0 6px', fontWeight: 300 }}>:</span>
+            <span className={styles.colon}>:</span>
             <span style={{ color: SIDE2.text }}>{encounter.score2}</span>
           </div>
-          <div style={{ fontSize: '0.8em', color: '#aaa', marginTop: 4 }}>
-            до {encounter.targetTotalScore}
-          </div>
+          <div className={styles.limit}>до {encounter.targetTotalScore}</div>
         </div>
-        <div style={{ flex: 1, fontSize: '1.25em', fontWeight: 700, color: SIDE2.text }}>{name2}</div>
+        <div className={styles.team} style={{ color: SIDE2.text }}>{name2}</div>
       </div>
 
       {/* Status + actions */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 16 }}>
-        <span style={{
-          padding: '2px 10px', borderRadius: 12, fontSize: '0.8em', fontWeight: 600,
-          background: isScheduled ? '#e8f4fd' : isInProgress ? '#e8f9ec' : '#f0f0f0',
-          color: isScheduled ? '#1976d2' : isInProgress ? '#2e7d32' : '#555',
-        }}>
-          {BOUT_STATUS_LABEL[encounter.status]}
-        </span>
+      <div className="row" style={{ marginBottom: 'var(--sp-4)' }}>
+        <MatchStatusBadge status={encounter.status} subject="encounter" />
 
         {/* Ристалище назначается серии целиком: она идёт на одной площадке от
             первого боута до tie-break (docs/09 §3.2, инвариант 54). */}
@@ -314,29 +284,20 @@ export default function EncounterPage() {
                 ? 'Сейчас на табло зала текущий бой этой серии. Снять — зал вернётся к бою, начатому последним.'
                 : 'Показать текущий бой этой серии на табло зала.'
             }
-            style={{
-              whiteSpace: 'nowrap',
-              fontSize: '0.9em',
-              cursor: 'pointer',
-              borderRadius: 4,
-              padding: '2px 10px',
-              border: onHallBoard ? '1px solid #2e7d32' : '1px solid #ccc',
-              background: onHallBoard ? '#e8f9ec' : '#fff',
-              color: onHallBoard ? '#2e7d32' : '#555',
-              fontWeight: onHallBoard ? 600 : 400,
-            }}
+            className="btn-toggle"
+            aria-pressed={onHallBoard}
           >
             {onHallBoard ? '● Сейчас на табло зала' : 'Вывести на табло зала'}
           </button>
         )}
 
         {isScheduled && bouts.length === 0 && (
-          <button onClick={() => generateMut.mutate()} disabled={generateMut.isPending}>
+          <button className="btn-primary" onClick={() => generateMut.mutate()} disabled={generateMut.isPending}>
             {generateMut.isPending ? '…' : '⚙ Сгенерировать бои (9)'}
           </button>
         )}
         {isScheduled && bouts.length > 0 && (
-          <button onClick={() => statusMut.mutate('InProgress')} disabled={statusMut.isPending}>
+          <button className="btn-primary" onClick={() => statusMut.mutate('InProgress')} disabled={statusMut.isPending}>
             ▶ Начать встречу
           </button>
         )}
@@ -358,6 +319,7 @@ export default function EncounterPage() {
               statusMut.mutate('Completed')
             }}
             disabled={statusMut.isPending}
+            className="btn-primary"
           >
             ✓ Завершить встречу
           </button>
@@ -373,7 +335,7 @@ export default function EncounterPage() {
               statusMut.mutate('DoubleLoss')
             }}
             disabled={statusMut.isPending}
-            style={{ color: '#b3261e', borderColor: '#b3261e' }}
+            className="btn-danger"
           >
             Двойное поражение
           </button>
@@ -387,12 +349,12 @@ export default function EncounterPage() {
 
       {/* Winner */}
       {isDoubleLoss && (
-        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: '#b3261e', margin: '0 0 16px' }}>
+        <p className={`${styles.verdict} ${styles.verdictNone}`}>
           Двойное поражение — победителя нет, поражение засчитано обеим командам
         </p>
       )}
       {isCompleted && (
-        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: winnerName ? '#2e7d32' : '#555', margin: '0 0 16px' }}>
+        <p className={`${styles.verdict} ${winnerName ? styles.verdictWin : 'muted'}`}>
           {winnerName ? `Победитель: ${winnerName}` : 'Ничья'}
         </p>
       )}
@@ -414,17 +376,19 @@ export default function EncounterPage() {
 
       {/* Bouts list */}
       {bouts.length === 0 ? (
-        <p style={{ color: '#888' }}>Бои ещё не сгенерированы.</p>
+        <p className="empty">Бои ещё не сгенерированы.</p>
       ) : (
-        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.95em' }}>
+        <table>
           <thead>
-            <tr style={{ background: '#f5f5f5' }}>
-              <th style={{ ...TH, width: 40, textAlign: 'center' }}>#</th>
-              <th style={{ ...TH, color: SIDE1.text, borderTop: `3px solid ${SIDE1.line}` }}>{name1}</th>
-              <th style={{ ...TH, textAlign: 'center' }}>Счёт</th>
-              <th style={{ ...TH, color: SIDE2.text, borderTop: `3px solid ${SIDE2.line}` }}>{name2}</th>
-              <th style={TH}>Статус</th>
-              <th style={{ ...TH, width: 30 }} />
+            <tr>
+              <th className={styles.numCol}>#</th>
+              {/* Команда подписана цветом своей стороны и отбита им сверху:
+                  колонка бойца читается как продолжение блока команды в шапке. */}
+              <th style={{ color: SIDE1.text, borderTop: `3px solid ${SIDE1.line}` }}>{name1}</th>
+              <th className={styles.scoreCol}>Счёт</th>
+              <th style={{ color: SIDE2.text, borderTop: `3px solid ${SIDE2.line}` }}>{name2}</th>
+              <th>Статус</th>
+              <th className={styles.goCol} />
             </tr>
           </thead>
           <tbody>
@@ -432,20 +396,20 @@ export default function EncounterPage() {
               const isCurrent = currentBout?.id === b.id
               const isTieBreak = b.boutNumber === 10
               return (
-                <tr key={b.id} style={{ background: isCurrent ? '#fffbe6' : undefined }}>
-                  <td style={{ ...TD, textAlign: 'center', fontWeight: 700, color: isTieBreak ? '#a86500' : '#555' }}>
+                <tr key={b.id} className={isCurrent ? styles.current : undefined}>
+                  <td className={`${styles.numCol}${isTieBreak ? ` ${styles.tbNum}` : ''}`}>
                     {isTieBreak ? 'ТБ' : b.boutNumber}
                   </td>
-                  <td style={TD}><Link to={`/matches/${b.id}`}>{fighterName(b.fighter1Id)}</Link></td>
-                  <td style={{ ...TD, textAlign: 'center', fontWeight: 700 }}>
+                  <td><Link to={`/matches/${b.id}`}>{fighterName(b.fighter1Id)}</Link></td>
+                  <td className={styles.scoreCol}>
                     {b.status === 'Scheduled' ? 'vs' : `${b.score1} : ${b.score2}`}
                   </td>
-                  <td style={TD}><Link to={`/matches/${b.id}`}>{fighterName(b.fighter2Id)}</Link></td>
-                  <td style={{ ...TD, color: BOUT_STATUS_COLOR[b.status], whiteSpace: 'nowrap' }}>
-                    {BOUT_STATUS_LABEL[b.status]}
-                    {isCurrent && <span style={{ color: '#a86500', marginLeft: 6 }}>· текущий</span>}
+                  <td><Link to={`/matches/${b.id}`}>{fighterName(b.fighter2Id)}</Link></td>
+                  <td>
+                    <MatchStatusBadge status={b.status} />
+                    {isCurrent && <span className={styles.currentMark}>· текущий</span>}
                   </td>
-                  <td style={TD}><Link to={`/matches/${b.id}`}>→</Link></td>
+                  <td className={styles.goCol}><Link to={`/matches/${b.id}`}>→</Link></td>
                 </tr>
               )
             })}
@@ -480,36 +444,29 @@ function TieBreakSection({
   })
 
   return (
-    <div style={{ border: '1px solid #f0c000', background: '#fffbe6', borderRadius: 8, padding: 16, marginBottom: 16 }}>
-      <h3 style={{ margin: '0 0 8px', color: '#a86500' }}>Ничья — нужен tie-break</h3>
-      <p style={{ margin: '0 0 12px', fontSize: '0.9em', color: '#777' }}>
+    <div className={styles.tiebreak}>
+      <h3>Ничья — нужен tie-break</h3>
+      <p className={styles.tiebreakHint}>
         Выберите по одному бойцу от каждой команды для решающего боя (до первого touche, 60 секунд).
       </p>
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-        <select value={f1} onChange={e => setF1(e.target.value)} style={{ minWidth: 160 }}>
+      <div className="toolbar">
+        <select value={f1} onChange={e => setF1(e.target.value)} className={styles.tiebreakPick}>
           <option value="">— {name1} —</option>
           {(team1?.members ?? []).map(m => (
             <option key={m.fighterId} value={m.fighterId}>{m.firstName} {m.lastName}</option>
           ))}
         </select>
-        <span style={{ color: '#888' }}>vs</span>
-        <select value={f2} onChange={e => setF2(e.target.value)} style={{ minWidth: 160 }}>
+        <span className="faint">vs</span>
+        <select value={f2} onChange={e => setF2(e.target.value)} className={styles.tiebreakPick}>
           <option value="">— {name2} —</option>
           {(team2?.members ?? []).map(m => (
             <option key={m.fighterId} value={m.fighterId}>{m.firstName} {m.lastName}</option>
           ))}
         </select>
-        <button disabled={!f1 || !f2 || mut.isPending} onClick={() => mut.mutate()}>
+        <button className="btn-primary" disabled={!f1 || !f2 || mut.isPending} onClick={() => mut.mutate()}>
           {mut.isPending ? '…' : 'Создать tie-break'}
         </button>
       </div>
     </div>
   )
-}
-
-const TH: React.CSSProperties = {
-  border: '1px solid #ddd', padding: '5px 10px', textAlign: 'left', fontWeight: 600,
-}
-const TD: React.CSSProperties = {
-  border: '1px solid #ddd', padding: '6px 10px',
 }

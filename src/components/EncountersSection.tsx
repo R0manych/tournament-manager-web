@@ -5,29 +5,11 @@ import { encountersApi } from '../api/encounters'
 import { tournamentsApi } from '../api/tournaments'
 import { groupEncountersByGroup, resolvePhaseGroups } from './bracket/bracketUtils'
 import { groupsApi } from '../api/groups'
-import type { Encounter, MatchStatus, TournamentParticipant } from '../api/types'
+import type { Encounter, TournamentParticipant } from '../api/types'
 import { participantName } from '../api/types'
+import MatchStatusBadge from './MatchStatusBadge'
 import PisteAssign from './PisteAssign'
 import { usePistes } from './usePistes'
-
-// Типизировано по `MatchStatus`: с `Record<string, string>` новый статус
-// отрисовался бы пустым, и компилятор бы промолчал.
-const STATUS_LABEL: Record<MatchStatus, string> = {
-  Scheduled: 'Запланирована',
-  InProgress: 'Идёт',
-  Completed: 'Завершена',
-  Cancelled: 'Отменена',
-  WalkoverWin: 'Тех. победа',
-  DoubleLoss: 'Двойное поражение',
-}
-const STATUS_COLOR: Record<MatchStatus, string> = {
-  Scheduled: '#888',
-  InProgress: '#0077cc',
-  Completed: '#080',
-  Cancelled: '#aaa',
-  WalkoverWin: '#080',
-  DoubleLoss: '#b3261e',
-}
 
 interface Props {
   tournamentId: string
@@ -143,9 +125,11 @@ export default function EncountersSection({ tournamentId, participants }: Props)
                         <span style={{ color: '#bbb', fontWeight: 400, fontSize: '0.8em' }}> / {e.targetTotalScore}</span>
                       </td>
                       <td style={TD}><Link to={`/encounters/${e.id}`}>{nameOf(e.participant2Id)}</Link></td>
-                      <td style={{ ...TD, color: STATUS_COLOR[e.status], whiteSpace: 'nowrap' }}>
-                        {STATUS_LABEL[e.status] ?? e.status}
-                        {e.requiresTieBreak && <span style={{ color: '#a86500', marginLeft: 6 }}>· ничья</span>}
+                      <td style={{ ...TD, whiteSpace: 'nowrap' }}>
+                        <MatchStatusBadge status={e.status} subject="encounter" />
+                        {e.requiresTieBreak && (
+                          <span style={{ color: 'var(--c-warn)', marginLeft: 6 }}>· ничья</span>
+                        )}
                       </td>
                       {/* Серия назначается целиком — боуты наследуют площадку
                           (docs/09 §3.2). Раскладывают серии по площадкам пачкой,

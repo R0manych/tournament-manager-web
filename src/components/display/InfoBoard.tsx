@@ -3,22 +3,12 @@
 
 import type { Tournament } from '../../api/types'
 import { MUTED } from './boardStyle'
-
-function formatRange(startIso: string, endIso: string): string {
-  const start = new Date(startIso)
-  const end = new Date(endIso)
-  const full = (d: Date) => d.toLocaleDateString('ru', { day: 'numeric', month: 'long', year: 'numeric' })
-  if (Number.isNaN(start.valueOf())) return ''
-  if (Number.isNaN(end.valueOf()) || start.toDateString() === end.toDateString()) return full(start)
-  // Один месяц — не повторяем его дважды: «12–13 апреля 2026».
-  const sameMonth = start.getMonth() === end.getMonth() && start.getFullYear() === end.getFullYear()
-  return sameMonth ? `${start.getDate()}–${full(end)}` : `${full(start)} — ${full(end)}`
-}
+import { formatDateRange } from '../../lib/formatDate'
 
 export default function InfoBoard({ tournament }: { tournament: Tournament | undefined }) {
   if (!tournament) return null
 
-  const dates = formatRange(tournament.startDate, tournament.endDate)
+  const dates = formatDateRange(tournament.startDate, tournament.endDate)
   const count = tournament.participants.length
   const kind = tournament.participantKind === 'Team' ? 'команд' : 'участников'
 

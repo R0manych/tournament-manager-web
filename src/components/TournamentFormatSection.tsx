@@ -42,6 +42,10 @@ interface Props {
   allMatches?: Match[]
   encounters?: Encounter[]
   placements?: MatchPlacement[]
+  /** Какую половину секции показать: редактор формата или саму сетку.
+   *  Раньше они стояли друг под другом и переключались кнопкой «Показать
+   *  сетку»; теперь это две вкладки турнира, и решает адрес. */
+  view?: 'format' | 'bracket'
   // Single group-panel action: persist composition + generate group-stage fights.
   groupsGenerating?: boolean
   generateGroupsLabel?: string
@@ -50,7 +54,8 @@ interface Props {
 
 export default function TournamentFormatSection({
   tournamentId, status, participants, defaultFightDurationSeconds,
-  allMatches, encounters, placements, groupsGenerating, generateGroupsLabel, onGenerateGroups,
+  allMatches, encounters, placements, view = 'format', groupsGenerating,
+  generateGroupsLabel, onGenerateGroups,
 }: Props) {
   const qc = useQueryClient()
   const fileRef = useRef<HTMLInputElement>(null)
@@ -59,7 +64,6 @@ export default function TournamentFormatSection({
   // и **не** заполняет `detail`, поэтому раньше организатор на любом кривом
   // файле видел ровно «Tournament format is invalid» — без строки, поля и кода.
   const [formatErrors, setFormatErrors] = useState<FormatIssue[]>([])
-  const [showBracket, setShowBracket] = useState(true)
 
   // The server freezes the format outside Draft (TournamentSetupGuard) and only
   // lets it through with ?force=true — mirror that criterion, not matchesCount.
@@ -181,19 +185,43 @@ export default function TournamentFormatSection({
 
   const formatLoaded = !isError && format != null
 
+  // Вкладка «Сетка». Формат ей нужен только как исходные данные, поэтому ни
+  // заголовка секции, ни кнопок файла здесь нет — они на соседней вкладке.
+  if (view === 'bracket') {
+    if (!formatLoaded) {
+      return (
+        <p className="empty">
+          Формат не загружен — рисовать нечего. Загрузите YAML на вкладке «Формат».
+        </p>
+      )
+    }
+    return (
+      <TournamentBracketView
+        format={format}
+        participants={participants}
+        fightDurationSeconds={defaultFightDurationSeconds}
+        allMatches={allMatches}
+        encounters={encounters}
+        savedGroups={savedGroups}
+        placements={placements}
+        groupsEditable={status === 'Draft'}
+        groupsGenerating={groupsGenerating}
+        groupsLockedNote={
+          status === 'Scheduled'
+            ? 'Группы заблокированы: бои сгенерированы. Чтобы изменить состав, вернитесь к группам кнопкой у статуса турнира (сгенерированные бои будут удалены).'
+            : status === 'Active'
+              ? 'Группы заблокированы: бои начались. Изменение возможно только после сброса боёв (кнопка у статуса турнира).'
+              : undefined
+        }
+        generateGroupsLabel={generateGroupsLabel}
+        onGenerateGroups={onGenerateGroups}
+      />
+    )
+  }
+
   return (
     <section>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 8 }}>
-        <h2 style={{ margin: 0 }}>Формат турнира</h2>
-        {formatLoaded && (
-          <button
-            onClick={() => setShowBracket(v => !v)}
-            style={{ fontSize: 13, padding: '2px 10px' }}
-          >
-            {showBracket ? 'Скрыть сетку' : 'Показать сетку'}
-          </button>
-        )}
-      </div>
+      <h2 style={{ marginTop: 0 }}>Формат турнира</h2>
 
       {formatLoaded ? (
         <div>
@@ -223,36 +251,6 @@ export default function TournamentFormatSection({
           </div>
 
           {!isDraft && <FrozenNote status={status} />}
-
-          {showBracket && (
-            <div style={{
-              border: '1px solid #e8e8e8',
-              borderRadius: 8,
-              padding: 20,
-              background: '#fafafa',
-            }}>
-              <TournamentBracketView
-                format={format}
-                participants={participants}
-                fightDurationSeconds={defaultFightDurationSeconds}
-                allMatches={allMatches}
-                encounters={encounters}
-                savedGroups={savedGroups}
-                placements={placements}
-                groupsEditable={status === 'Draft'}
-                groupsGenerating={groupsGenerating}
-                groupsLockedNote={
-                  status === 'Scheduled'
-                    ? 'Группы заблокированы: бои сгенерированы. Чтобы изменить состав, вернитесь к группам кнопкой у статуса турнира (сгенерированные бои будут удалены).'
-                    : status === 'Active'
-                      ? 'Группы заблокированы: бои начались. Изменение возможно только после сброса боёв (кнопка у статуса турнира).'
-                      : undefined
-                }
-                generateGroupsLabel={generateGroupsLabel}
-                onGenerateGroups={onGenerateGroups}
-              />
-            </div>
-          )}
         </div>
       ) : (
         <div>

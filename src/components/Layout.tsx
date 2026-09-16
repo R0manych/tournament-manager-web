@@ -1,16 +1,36 @@
-import { Link, Outlet } from 'react-router-dom'
+import { Link, NavLink, Outlet } from 'react-router-dom'
+import s from './Layout.module.css'
+
+// Активный раздел подсвечивается через NavLink, а не сравнением с
+// useLocation(): роутер уже знает ответ, и держать вторую копию этого знания
+// незачем.
+function navClass({ isActive }: { isActive: boolean }) {
+  return isActive ? `${s.link} ${s.linkActive}` : s.link
+}
 
 export default function Layout() {
   return (
     <div>
-      <nav style={{ position: 'relative', padding: '8px 24px', borderBottom: '1px solid #ddd', display: 'flex', gap: '24px', alignItems: 'center', minHeight: '72px' }}>
-        <Link to="/">Турниры</Link>
-        <Link to="/fighters">Бойцы</Link>
-        <Link to="/" style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', display: 'flex', alignItems: 'center' }}>
-          <img src="/logo.png" alt="Zettel — турнир начинается с регламента" style={{ height: '64px' }} />
+      <nav className={s.header}>
+        <Link to="/" className={s.brand}>
+          <img
+            src="/logo.png"
+            alt="Zettel — турнир начинается с регламента"
+            className={s.logo}
+          />
         </Link>
+        <div className={s.nav}>
+          {/* end: иначе «Турниры» остаётся подсвеченным на всех вложенных
+              маршрутах, включая карточку боя. */}
+          <NavLink to="/" end className={navClass}>
+            Турниры
+          </NavLink>
+          <NavLink to="/fighters" className={navClass}>
+            Бойцы
+          </NavLink>
+        </div>
       </nav>
-      <main style={{ padding: '24px' }}>
+      <main className={s.main}>
         <Outlet />
       </main>
     </div>

@@ -1,5 +1,5 @@
 import type { Match, TournamentParticipant } from '../../api/types'
-import { participantName } from '../../api/types'
+import { participantBracketName, participantName } from '../../api/types'
 import type { DEPhase, GrandFinalSeries } from './bracketUtils'
 import { buildUBRounds, buildLBRounds } from './bracketUtils'
 import LowerBracketView from './LowerBracketView'
@@ -14,22 +14,30 @@ interface Props {
   participants?: TournamentParticipant[]
   ubPairs?: ([string | null, string | null])[][]
   lbPairs?: ([string | null, string | null])[][]
+  // Встречи ячеек параллельно парам — источник счёта в слотах сеток.
+  ubMatches?: (Match | undefined)[][]
+  lbMatches?: (Match | undefined)[][]
   // Серия гранд-финала (АР-15): пара, счёт и чемпион считаются в bracketUtils,
   // здесь только подписи. Отсутствует, пока встречи турнира не загружены.
   grandFinal?: GrandFinalSeries<Match>
 }
 
 export default function DoubleEliminationView({
-  name, phase, participants, ubPairs, lbPairs, grandFinal,
+  name, phase, participants, ubPairs, lbPairs, ubMatches, lbMatches, grandFinal,
 }: Props) {
-  const ubRounds = buildUBRounds(phase, ubPairs, participants)
-  const lbRounds = buildLBRounds(phase, lbPairs, participants)
+  const ubRounds = buildUBRounds(phase, ubPairs, participants, ubMatches)
+  const lbRounds = buildLBRounds(phase, lbPairs, participants, lbMatches)
 
   const isSeries = phase.grandFinal === 'reset' || phase.grandFinal === 'advantage'
   const nameOf = (fid: string | null | undefined): string | null => {
     if (!fid || !participants) return null
     const p = participants.find(x => x.participantId === fid)
     return p ? participantName(p) : null
+  }
+  const shortNameOf = (fid: string | null | undefined): string | null => {
+    if (!fid || !participants) return null
+    const p = participants.find(x => x.participantId === fid)
+    return p ? participantBracketName(p) : null
   }
 
   return (
@@ -76,6 +84,7 @@ export default function DoubleEliminationView({
             ubId={grandFinal?.ubWinnerId ?? null}
             lbId={grandFinal?.lbWinnerId ?? null}
             nameOf={nameOf}
+            shortNameOf={shortNameOf}
           />
           {isSeries && (
             <GrandFinalBox
@@ -84,6 +93,7 @@ export default function DoubleEliminationView({
               ubId={grandFinal?.ubWinnerId ?? null}
               lbId={grandFinal?.lbWinnerId ?? null}
               nameOf={nameOf}
+              shortNameOf={shortNameOf}
               // Второй матч играется, только если первый выиграл представитель
               // нижней сетки (инвариант 39) — до этого ячейка условная.
               dimmed={!grandFinal?.reset && !grandFinal?.resetRequired}
@@ -135,12 +145,13 @@ function BracketBadge({ color, children }: { color: string; children: React.Reac
 
 // Одна встреча гранд-финала. Верхний слот — всегда представитель верхней сетки:
 // в том же порядке встреча и создаётся (`fighter1Id` = победитель UB).
-function GrandFinalBox({ title, match, ubId, lbId, nameOf, dimmed, note }: {
+function GrandFinalBox({ title, match, ubId, lbId, nameOf, shortNameOf, dimmed, note }: {
   title: string
   match?: Match
   ubId: string | null
   lbId: string | null
   nameOf: (fid: string | null | undefined) => string | null
+  shortNameOf: (fid: string | null | undefined) => string | null
   dimmed?: boolean
   note?: string
 }) {
@@ -170,14 +181,16 @@ function GrandFinalBox({ title, match, ubId, lbId, nameOf, dimmed, note }: {
         boxShadow: dimmed ? 'none' : '0 2px 8px rgba(124,58,237,0.15)',
       }}>
         <GrandFinalSlot
-          label={nameOf(ubId) ?? 'Победитель UB'}
+          label={shortNameOf(ubId) ?? 'Победитель UB'}
+          fullName={nameOf(ubId)}
           color={UB_COLOR}
           score={topScore}
           isWinner={decided && match?.winnerId != null && match.winnerId === ubId}
         />
         <div style={{ height: 1, background: '#e8e8e8' }} />
         <GrandFinalSlot
-          label={nameOf(lbId) ?? 'Победитель LB'}
+          label={shortNameOf(lbId) ?? 'Победитель LB'}
+          fullName={nameOf(lbId)}
           color={LB_COLOR}
           score={botScore}
           isWinner={decided && match?.winnerId != null && match.winnerId === lbId}
@@ -188,8 +201,9 @@ function GrandFinalBox({ title, match, ubId, lbId, nameOf, dimmed, note }: {
   )
 }
 
-function GrandFinalSlot({ label, color, score, isWinner }: {
+function GrandFinalSlot({ label, fullName, color, score, isWinner }: {
   label: string
+  fullName?: string | null
   color: string
   score?: number | null
   isWinner?: boolean
@@ -212,7 +226,7 @@ function GrandFinalSlot({ label, color, score, isWinner }: {
         background: color,
         flexShrink: 0,
       }} />
-      <span style={{ flexGrow: 1 }}>{label}</span>
+      <span style={{ flexGrow: 1 }} title={fullName ?? undefined}>{label}</span>
       {score != null && <span style={{ color: '#555', fontVariantNumeric: 'tabular-nums' }}>{score}</span>}
     </div>
   )

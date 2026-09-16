@@ -2,32 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
+import { encountersApi } from '../api/encounters'
 import EncountersSection from '../components/EncountersSection'
-import type { Match, MatchStatus, TournamentFormat, TournamentParticipant } from '../api/types'
+import TournamentHeader from '../components/TournamentHeader'
+import TournamentTabs from '../components/TournamentTabs'
+import type { Match, TournamentFormat, TournamentParticipant } from '../api/types'
 import { participantName } from '../api/types'
 import { buildBoutOrder, compareBoutOrder, describePlacement } from '../components/bracket/bracketUtils'
+import MatchStatusBadge from '../components/MatchStatusBadge'
 import PisteAssign from '../components/PisteAssign'
 import { usePistes } from '../components/usePistes'
-
-// Типизировано по `MatchStatus` намеренно: с `Record<string, string>` новый
-// статус отрисовался бы пустой строкой, и компилятор бы промолчал.
-const STATUS_LABEL: Record<MatchStatus, string> = {
-  Scheduled: 'Запланирована',
-  InProgress: 'В процессе',
-  Completed: 'Завершена',
-  Cancelled: 'Отменена',
-  WalkoverWin: 'Бай (тех. победа)',
-  DoubleLoss: 'Двойное поражение',
-}
-
-const STATUS_COLOR: Record<MatchStatus, string> = {
-  Scheduled: '#888',
-  InProgress: '#0077cc',
-  Completed: '#080',
-  Cancelled: '#aaa',
-  WalkoverWin: '#080',
-  DoubleLoss: '#b3261e',
-}
 
 function MatchRow({
   match,
@@ -81,8 +65,8 @@ function MatchRow({
           <span style={{ color: '#bbb' }}>—</span>
         )}
       </td>
-      <td style={{ ...TD, color: STATUS_COLOR[match.status] ?? '#888', whiteSpace: 'nowrap' }}>
-        {STATUS_LABEL[match.status] ?? match.status}
+      <td style={{ ...TD, whiteSpace: 'nowrap' }}>
+        <MatchStatusBadge status={match.status} />
       </td>
       {/* Назначение площадки прямо из строки: на турнире это делают пачкой,
           заходить ради этого в карточку каждого боя незачем (docs/09 §6.2). */}
@@ -179,6 +163,14 @@ export default function TournamentMatchesPage() {
       (error as { status?: number })?.status !== 404 && failureCount < 2,
   })
 
+  // Серии — ради счётчика на вкладке: сам список рисует `EncountersSection`,
+  // и ключ у запроса тот же, поэтому второго обращения к серверу не будет.
+  const { data: teamEncounters } = useQuery({
+    queryKey: ['encounters', id],
+    queryFn: () => encountersApi.listByTournament(id!),
+    enabled: !!id && isTeam,
+  })
+
   const hasPistes = (pistes?.length ?? 0) > 0
 
   if (tLoading) return <p>Загрузка...</p>
@@ -186,13 +178,29 @@ export default function TournamentMatchesPage() {
 
   // Team tournament: list the team encounters; each opens the team-encounter window
   // (/encounters/:id) which in turn drills into per-pair bout windows (/matches/:id).
+  // Шапка и полоса разделов те же, что на карточке турнира: список встреч —
+  // такой же раздел, просто со своим адресом. Переходы статуса шапка здесь не
+  // показывает — они живут на вкладке «Состав», рядом с тем, что меняют.
+  const chrome = (
+    <>
+      <TournamentHeader tournament={tournament} />
+      <TournamentTabs
+        tournamentId={id!}
+        active="matches"
+        participantKind={tournament.participantKind}
+        counts={{
+          roster: tournament.participants.length,
+          matches: isTeam ? teamEncounters?.length : tournament.matchesCount,
+          pistes: pistes?.length,
+        }}
+      />
+    </>
+  )
+
   if (isTeam) {
     return (
-      <div style={{ maxWidth: 860, margin: '0 auto', padding: '0 16px' }}>
-        <p style={{ margin: '12px 0 4px', color: '#888', fontSize: '0.9em' }}>
-          <Link to={`/tournaments/${id}`}>← {tournament.name}</Link>
-        </p>
-        <h1 style={{ margin: '4px 0 20px' }}>Встречи</h1>
+      <div>
+        {chrome}
         <EncountersSection tournamentId={id!} participants={tournament.participants} />
       </div>
     )
@@ -229,20 +237,19 @@ export default function TournamentMatchesPage() {
   ].filter(g => g.items.length > 0)
 
   return (
-    <div style={{ maxWidth: 860, margin: '0 auto', padding: '0 16px' }}>
-      <p style={{ margin: '12px 0 4px', color: '#888', fontSize: '0.9em' }}>
-        <Link to={`/tournaments/${id}`}>← {tournament.name}</Link>
-      </p>
+    <div>
+      {chrome}
 
-      <div style={{ display: 'flex', alignItems: 'baseline', gap: 16, margin: '4px 0 20px' }}>
-        <h1 style={{ margin: 0 }}>Встречи</h1>
-        <Link to={`/tournaments/${id}/matches/new`} style={{ fontSize: '0.95em' }}>
+      <div className="toolbar" style={{ marginBottom: 'var(--sp-4)' }}>
+        <Link to={`/tournaments/${id}/matches/new`} className="btn">
           + Создать встречу
         </Link>
       </div>
 
       {!matches || matches.length === 0 ? (
-        <p style={{ color: '#888' }}>Встреч пока нет</p>
+        <p className="empty">
+          Встреч пока нет. Соберите этап на вкладке «Сетка» или создайте встречу вручную.
+        </p>
       ) : (
         groups.map(group => (
           <section key={group.label} style={{ marginBottom: 28 }}>

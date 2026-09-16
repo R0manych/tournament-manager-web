@@ -27,6 +27,8 @@ import { usePistes } from '../components/usePistes'
 import { pisteBoardPath } from '../lib/pisteBoard'
 import { SIDE1, SIDE2 } from '../lib/sideColors'
 import { orderMatchesForPlay } from '../components/bracket/bracketUtils'
+import { useMatchHotkeys, HOTKEY_LABELS } from '../components/useMatchHotkeys'
+import MatchStatusBadge from '../components/MatchStatusBadge'
 
 // ─── Fight Timer ──────────────────────────────────────────────────────────────
 
@@ -79,7 +81,7 @@ function FightTimer({
         letterSpacing: 4,
         lineHeight: 1,
         fontVariantNumeric: 'tabular-nums',
-        color: expired ? 'var(--c-danger)' : paused ? '#aaa' : undefined,
+        color: expired ? 'var(--c-danger)' : paused ? 'var(--c-text-faint)' : undefined,
       }}>
         {totalSeconds != null ? formatCountdown(display) : formatClock(display)}
       </div>
@@ -87,7 +89,7 @@ function FightTimer({
         <div style={{ color: 'var(--c-danger)', fontSize: '0.85em', marginTop: 4 }}>— время вышло</div>
       )}
       {paused && !expired && (
-        <div style={{ color: '#aaa', fontSize: '0.85em', marginTop: 4 }}>пауза</div>
+        <div style={{ color: 'var(--c-text-faint)', fontSize: '0.85em', marginTop: 4 }}>пауза</div>
       )}
     </div>
   )
@@ -128,7 +130,7 @@ function ExchangeRow({
 
   if (editing) {
     return (
-      <tr style={{ background: '#fffbe6' }}>
+      <tr style={{ background: 'var(--c-warn-quiet)' }}>
         <td style={TD}>{exchange.sequence}</td>
         <td style={TD}>
           <input
@@ -174,7 +176,7 @@ function ExchangeRow({
       <td style={TD}>{exchange.points1}</td>
       <td style={TD}>{exchange.points2}</td>
       <td style={{ ...TD, textAlign: 'center' }}>{exchange.isDoubleHit ? '✓' : ''}</td>
-      <td style={{ ...TD, color: '#666' }}>{exchange.note}</td>
+      <td style={{ ...TD, color: 'var(--c-text-muted)' }}>{exchange.note}</td>
       {editable && (
         <td style={TD}>
           <button onClick={() => setEditing(true)} style={ICON_BTN} title="Изменить">✎</button>
@@ -662,6 +664,37 @@ export default function MatchPage() {
   // второе недоступно, иначе «−1» посчитается по устаревшему списку.
   const scoreBusy = addExchangeMut.isPending || undoScoreMut.isPending || undoDoubleMut.isPending
 
+  // Горячие клавиши пульта. Объявлены здесь, ВЫШЕ ранних return'ов: хук нельзя
+  // вызывать условно, иначе на «Загрузка…» и на загруженном бое порядок хуков
+  // будет разным. Внутри всё под guard'ами — на неполном состоянии клавиши
+  // просто ничего не делают.
+  useMatchHotkeys(match?.status === 'InProgress', {
+    addPoints: (side, points) => {
+      if (scoreBusy) return
+      quickScore(side === 1 ? points : 0, side === 1 ? 0 : points)
+    },
+    undoPoints: (side, points) => {
+      // Те же условия, что у кнопки «−N»: снять больше, чем набрано, нельзя.
+      const scored = side === 1 ? match?.score1 : match?.score2
+      if (scoreBusy || scored == null || scored < points) return
+      undoScoreMut.mutate({ side, points })
+    },
+    addDouble: () => {
+      if (scoreBusy) return
+      quickScore(0, 0, true)
+    },
+    undoDouble: () => {
+      if (scoreBusy || !match?.doubleHitsCount) return
+      undoDoubleMut.mutate()
+    },
+    // Пробел — то же, что главная кнопка таймера под цифрами. Старт боя из
+    // «Запланирован» сюда не входит намеренно: начать бой — решение, а не темп.
+    toggleTimer: () => {
+      if (paused) handleResume()
+      else handlePause()
+    },
+  })
+
   if (isLoading) return <p>Загрузка...</p>
   if (!match) return <p>Встреча не найдена</p>
 
@@ -751,8 +784,8 @@ export default function MatchPage() {
   return (
     <div style={{ maxWidth: 860, margin: '0 auto', padding: '0 16px' }}>
       {/* Breadcrumb + adjacent navigation */}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 12, margin: '12px 0 4px', fontSize: '0.9em', flexWrap: 'wrap' }}>
-        <Link to={`/tournaments/${match.tournamentId}/matches`} style={{ color: '#888', whiteSpace: 'nowrap' }}>
+      <div className="crumbs">
+        <Link to={`/tournaments/${match.tournamentId}/matches`}>
           ← Встречи
         </Link>
         {/* Три табло с честными подписями (B-12, п. 3): раньше отсюда была
@@ -764,7 +797,7 @@ export default function MatchPage() {
             target="_blank"
             rel="noopener"
             title="Табло площадки: само показывает бой, идущий на этом ристалище, и следующую пару этой же площадки. Переоткрывать на каждый бой не нужно."
-            style={{ color: '#1976d2', whiteSpace: 'nowrap' }}
+            style={{ color: 'var(--c-link)' }}
           >
             🖵 Табло ристалища «{matchPiste.name}»
           </a>
@@ -774,7 +807,6 @@ export default function MatchPage() {
           target="_blank"
           rel="noopener"
           title="Табло, закреплённое за этим боем: не переключится ни на какой другой. Для финала на большом экране."
-          style={{ color: '#888', whiteSpace: 'nowrap' }}
         >
           🖵 Табло этого боя (не переключится)
         </a>
@@ -783,7 +815,6 @@ export default function MatchPage() {
           target="_blank"
           rel="noopener"
           title="Табло зала: показывает бой, выведенный кнопкой «Вывести на табло зала», иначе начатый последним."
-          style={{ color: '#888', whiteSpace: 'nowrap' }}
         >
           🖵 Табло зала (следует за выбором)
         </a>
@@ -794,41 +825,27 @@ export default function MatchPage() {
               ? 'Сейчас на табло зала этот бой. Снять — зал вернётся к бою, начатому последним.'
               : 'Показать этот бой на табло зала. Пока не нажать, зал не переключится: открытая карточка боя сама по себе ничего не выводит.'
           }
-          style={{
-            whiteSpace: 'nowrap',
-            fontSize: '0.9em',
-            cursor: 'pointer',
-            borderRadius: 4,
-            padding: '2px 10px',
-            border: onHallBoard ? '1px solid #2e7d32' : '1px solid #ccc',
-            background: onHallBoard ? '#e8f9ec' : '#fff',
-            color: onHallBoard ? '#2e7d32' : '#555',
-            fontWeight: onHallBoard ? 600 : 400,
-          }}
+          className="btn-toggle"
+          aria-pressed={onHallBoard}
         >
           {onHallBoard ? '● Сейчас на табло зала' : 'Вывести на табло зала'}
         </button>
-        <span style={{ flex: 1 }} />
+        <span className="grow" />
         {prevMatch && (
-          <Link
-            to={`/matches/${prevMatch.id}`}
-            title={matchLabel(prevMatch)}
-            style={{ color: '#888', whiteSpace: 'nowrap' }}
-          >
+          <Link to={`/matches/${prevMatch.id}`} title={matchLabel(prevMatch)}>
             ← {matchLabel(prevMatch)}
           </Link>
         )}
-        {prevMatch && nextMatch && <span style={{ color: '#ddd' }}>|</span>}
+        {prevMatch && nextMatch && <span className="crumbs-sep">|</span>}
         {nextMatch && (
           <Link
             to={`/matches/${nextMatch.id}`}
             title={matchLabel(nextMatch)}
             style={{
-              whiteSpace: 'nowrap',
               fontWeight: nextMatch.status !== 'Completed' && nextMatch.status !== 'Cancelled' ? 600 : undefined,
-              color: nextMatch.status === 'Scheduled' ? '#1976d2'
-                : nextMatch.status === 'InProgress' ? '#2e7d32'
-                : '#888',
+              color: nextMatch.status === 'Scheduled' ? 'var(--c-link)'
+                : nextMatch.status === 'InProgress' ? 'var(--c-success)'
+                : undefined,
             }}
           >
             {matchLabel(nextMatch)} →
@@ -845,8 +862,8 @@ export default function MatchPage() {
               fontSize: '0.85em',
               padding: '2px 10px',
               borderRadius: 10,
-              background: '#fff4e5',
-              color: '#a86500',
+              background: 'var(--c-warn-quiet)',
+              color: 'var(--c-warn)',
               fontWeight: 600,
             }}
           >
@@ -858,26 +875,26 @@ export default function MatchPage() {
       {/* Team series context */}
       {isBout && encounter && (
         <div style={{
-          border: '1px solid #d6e4f0', background: '#f3f8fd', borderRadius: 8,
+          border: '1px solid var(--brand-200)', background: 'var(--brand-50)', borderRadius: 8,
           padding: '10px 14px', margin: '4px 0 12px',
           display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap',
         }}>
-          <Link to={`/encounters/${match.encounterId}`} style={{ color: '#1976d2', whiteSpace: 'nowrap' }}>
+          <Link to={`/encounters/${match.encounterId}`} style={{ color: 'var(--c-link)', whiteSpace: 'nowrap' }}>
             ← К серии
           </Link>
           <span style={{ fontWeight: 600 }}>
             {teamName1 ? participantName(teamName1) : '?'} {encounter.score1}
-            <span style={{ color: '#bbb' }}> : </span>
+            <span style={{ color: 'var(--gray-400)' }}> : </span>
             {encounter.score2} {teamName2 ? participantName(teamName2) : '?'}
           </span>
-          <span style={{ fontSize: '0.85em', color: '#888' }}>
+          <span style={{ fontSize: '0.85em', color: 'var(--c-text-faint)' }}>
             {isTieBreak ? 'Tie-break (10-й бой)' : `Бой ${match.boutNumber} из 9`}
             {!isTieBreak && match.targetCumulativeScore != null && ` · лимит серии ${match.targetCumulativeScore}`}
           </span>
           {priorityTeam && (
             <span style={{
               fontSize: '0.78em', padding: '1px 8px', borderRadius: 10,
-              background: '#fff4e5', color: '#a86500', fontWeight: 600,
+              background: 'var(--c-warn-quiet)', color: 'var(--c-warn)', fontWeight: 600,
             }}>
               Приоритет: {participantName(priorityTeam)}
             </span>
@@ -888,7 +905,7 @@ export default function MatchPage() {
       {capReached && isInProgress && (
         <p style={{
           textAlign: 'center', margin: '0 0 12px', padding: '8px 12px',
-          background: '#fff4e5', color: '#a86500', borderRadius: 6, fontWeight: 600,
+          background: 'var(--c-warn-quiet)', color: 'var(--c-warn)', borderRadius: 6, fontWeight: 600,
         }}>
           ⚠ Достигнут лимит серии — завершите бой.
         </p>
@@ -897,23 +914,9 @@ export default function MatchPage() {
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, margin: '4px 0 12px', flexWrap: 'wrap' }}>
         <h1 style={{ margin: 0, fontSize: '1.3em' }}>{isBout ? (isTieBreak ? 'Tie-break' : `Бой ${match.boutNumber}`) : 'Бой'}</h1>
-        <span style={{
-          padding: '2px 10px',
-          borderRadius: 12,
-          fontSize: '0.8em',
-          fontWeight: 600,
-          background: isScheduled ? '#e8f4fd' : isInProgress ? '#e8f9ec' : isDoubleLoss ? '#fdeceb' : '#f0f0f0',
-          color: isScheduled ? '#1976d2' : isInProgress ? '#2e7d32' : isDoubleLoss ? '#b3261e' : '#555',
-        }}>
-          {match.status === 'Scheduled' && 'Запланирован'}
-          {match.status === 'InProgress' && 'Идёт бой'}
-          {match.status === 'Completed' && 'Завершён'}
-          {match.status === 'Cancelled' && 'Отменён'}
-          {match.status === 'WalkoverWin' && 'Бай (тех. победа)'}
-          {match.status === 'DoubleLoss' && 'Двойное поражение'}
-        </span>
+        <MatchStatusBadge status={match.status} />
         {match.scheduledAt && (
-          <span style={{ fontSize: '0.85em', color: '#888' }}>
+          <span style={{ fontSize: '0.85em', color: 'var(--c-text-faint)' }}>
             {new Date(match.scheduledAt).toLocaleString('ru')}
           </span>
         )}
@@ -922,8 +925,8 @@ export default function MatchPage() {
             назначить площадку отдельному боуту нельзя (инвариант 54). */}
         {isBout ? (
           matchPiste && (
-            <span style={{ fontSize: '0.85em', color: '#888' }} title="Площадка серии: боут идёт там же, где вся серия">
-              🏟 {matchPiste.name} <span style={{ color: '#bbb' }}>(от серии)</span>
+            <span style={{ fontSize: '0.85em', color: 'var(--c-text-faint)' }} title="Площадка серии: боут идёт там же, где вся серия">
+              🏟 {matchPiste.name} <span style={{ color: 'var(--gray-400)' }}>(от серии)</span>
             </span>
           )
         ) : (
@@ -943,15 +946,15 @@ export default function MatchPage() {
       <div style={SCOREBOARD}>
         <div style={{ ...SIDE_PANEL, borderTopColor: SIDE1.line, background: SIDE1.wash, textAlign: 'right' }}>
           <div style={{ fontSize: '1.15em', fontWeight: 700, color: SIDE1.text }}>{name1}</div>
-          {f1?.club && <div style={{ fontSize: '0.82em', color: '#888' }}>{f1.club}</div>}
+          {f1?.club && <div style={{ fontSize: '0.82em', color: 'var(--c-text-faint)' }}>{f1.club}</div>}
           {(match.warnings1 > 0 || isInProgress) && (
-            <div style={{ marginTop: 6, fontSize: '0.85em', color: warn1Over ? 'var(--c-danger)' : '#c88' }}>
+            <div style={{ marginTop: 6, fontSize: '0.85em', color: warn1Over ? 'var(--c-danger)' : 'color-mix(in srgb, var(--c-danger) 40%, var(--gray-400))' }}>
               ⚠ {match.warnings1}
               {match.effectiveMaxWarnings != null && ` / ${match.effectiveMaxWarnings}`}
             </div>
           )}
           {match.videoReplays1 > 0 && (
-            <div style={{ marginTop: 4, fontSize: '0.85em', color: '#888' }}>🎥 {match.videoReplays1}</div>
+            <div style={{ marginTop: 4, fontSize: '0.85em', color: 'var(--c-text-faint)' }}>🎥 {match.videoReplays1}</div>
           )}
         </div>
 
@@ -964,10 +967,10 @@ export default function MatchPage() {
             fontVariantNumeric: 'tabular-nums',
           }}>
             <span style={{ color: SIDE1.text }}>{match.score1}</span>
-            <span style={{ color: '#ccc', margin: '0 4px', fontWeight: 300 }}>:</span>
+            <span style={{ color: 'var(--gray-300)', margin: '0 4px', fontWeight: 300 }}>:</span>
             <span style={{ color: SIDE2.text }}>{match.score2}</span>
           </div>
-          <div style={{ marginTop: 6, fontSize: '0.8em', color: doublesOver ? 'var(--c-danger)' : '#aaa' }}>
+          <div style={{ marginTop: 6, fontSize: '0.8em', color: doublesOver ? 'var(--c-danger)' : 'var(--c-text-faint)' }}>
             ⚔ {match.doubleHitsCount}{doublesLimit != null && ` / ${doublesLimit}`}
             {doublesOver && ' ⚠'}
           </div>
@@ -975,15 +978,15 @@ export default function MatchPage() {
 
         <div style={{ ...SIDE_PANEL, borderTopColor: SIDE2.line, background: SIDE2.wash }}>
           <div style={{ fontSize: '1.15em', fontWeight: 700, color: SIDE2.text }}>{name2}</div>
-          {f2?.club && <div style={{ fontSize: '0.82em', color: '#888' }}>{f2.club}</div>}
+          {f2?.club && <div style={{ fontSize: '0.82em', color: 'var(--c-text-faint)' }}>{f2.club}</div>}
           {(match.warnings2 > 0 || isInProgress) && (
-            <div style={{ marginTop: 6, fontSize: '0.85em', color: warn2Over ? 'var(--c-danger)' : '#c88' }}>
+            <div style={{ marginTop: 6, fontSize: '0.85em', color: warn2Over ? 'var(--c-danger)' : 'color-mix(in srgb, var(--c-danger) 40%, var(--gray-400))' }}>
               ⚠ {match.warnings2}
               {match.effectiveMaxWarnings != null && ` / ${match.effectiveMaxWarnings}`}
             </div>
           )}
           {match.videoReplays2 > 0 && (
-            <div style={{ marginTop: 4, fontSize: '0.85em', color: '#888' }}>🎥 {match.videoReplays2}</div>
+            <div style={{ marginTop: 4, fontSize: '0.85em', color: 'var(--c-text-faint)' }}>🎥 {match.videoReplays2}</div>
           )}
         </div>
       </div>
@@ -992,12 +995,12 @@ export default function MatchPage() {
       {/* Двойное поражение — не ничья (АР-16): победителя нет, проиграли оба,
           а счёт остаётся как есть и виден выше. */}
       {isDoubleLoss && (
-        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: '#b3261e', margin: '8px 0' }}>
+        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: 'var(--c-danger)', margin: '8px 0' }}>
           Двойное поражение — победителя нет, поражение засчитано обоим
         </p>
       )}
       {(isCompleted || isWalkover) && (
-        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: winnerName ? '#2e7d32' : '#555', margin: '8px 0' }}>
+        <p style={{ textAlign: 'center', fontWeight: 700, fontSize: '1.2em', color: winnerName ? 'var(--c-success)' : 'var(--c-text-muted)', margin: '8px 0' }}>
           {isWalkover ? `Победитель (бай): ${name1}` : winnerName ? `Победитель: ${winnerName}` : 'Ничья'}
         </p>
       )}
@@ -1038,13 +1041,15 @@ export default function MatchPage() {
             </button>
           )}
           {isInProgress && !paused && (
-            <button onClick={handlePause} style={BTN_SECONDARY}>
+            <button onClick={handlePause} style={BTN_SECONDARY} title={`Остановить таймер — ${HOTKEY_LABELS.timer}`}>
               Стоп
+              <span className="kbd">{HOTKEY_LABELS.timer}</span>
             </button>
           )}
           {isInProgress && paused && (
-            <button onClick={handleResume} style={BTN_PRIMARY}>
+            <button onClick={handleResume} style={BTN_PRIMARY} title={`Пустить таймер — ${HOTKEY_LABELS.timer}`}>
               {pauseAcc === 0 ? 'Старт таймера' : 'Продолжить'}
+              <span className="kbd">{HOTKEY_LABELS.timer}</span>
             </button>
           )}
           {/* Возврат в бой продолжает с сохранённого остатка. Если бой надо
@@ -1127,7 +1132,7 @@ export default function MatchPage() {
         <>
           {/* Warnings */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 0 16px', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#666', fontSize: '0.85em' }}>Предупреждения:</span>
+            <span style={{ color: 'var(--c-text-muted)', fontSize: '0.85em' }}>Предупреждения:</span>
             <button onClick={() => warnMut.mutate({ f1d: 1 })} disabled={warnMut.isPending} style={SIDE_BTN1}>⚠+ {short1}</button>
             <button onClick={() => warnMut.mutate({ f1d: -1 })} disabled={warnMut.isPending || match.warnings1 === 0} style={SIDE_BTN1}>⚠− {short1}</button>
             <button onClick={() => warnMut.mutate({ f2d: 1 })} disabled={warnMut.isPending} style={SIDE_BTN2}>⚠+ {short2}</button>
@@ -1140,7 +1145,7 @@ export default function MatchPage() {
           {/* Видеоповторы. Отдельным рядом от предупреждений: это не санкция, а
               израсходованный ресурс стороны, и путать их кнопками нельзя. */}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '0 0 16px', alignItems: 'center', justifyContent: 'center' }}>
-            <span style={{ color: '#666', fontSize: '0.85em' }}>Видеоповторы:</span>
+            <span style={{ color: 'var(--c-text-muted)', fontSize: '0.85em' }}>Видеоповторы:</span>
             <button onClick={() => replayMut.mutate({ f1d: 1 })} disabled={replayMut.isPending} style={SIDE_BTN1}>🎥+ {short1}</button>
             <button onClick={() => replayMut.mutate({ f1d: -1 })} disabled={replayMut.isPending || match.videoReplays1 === 0} style={SIDE_BTN1}>🎥− {short1}</button>
             <button onClick={() => replayMut.mutate({ f2d: 1 })} disabled={replayMut.isPending} style={SIDE_BTN2}>🎥+ {short2}</button>
@@ -1151,7 +1156,7 @@ export default function MatchPage() {
           </div>
 
           {/* Quick score */}
-          <div style={{ margin: '0 0 20px', padding: '16px', border: '1px solid #ddd', borderRadius: 8, background: '#fafafa' }}>
+          <div style={{ margin: '0 0 20px', padding: '16px', border: '1px solid var(--c-border)', borderRadius: 'var(--radius-lg)', background: 'var(--c-surface)' }}>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap' }}>
               {/* Колонка начисления окрашена в цвет своей стороны: под
                   таймером судья целится в кнопку, а не читает подпись, и
@@ -1159,24 +1164,26 @@ export default function MatchPage() {
               <div style={{ ...SCORE_COLUMN, borderTopColor: SIDE1.line, background: SIDE1.wash }}>
                 <div style={{ fontSize: '0.85em', color: SIDE1.text, marginBottom: 6, fontWeight: 700 }}>{short1}</div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {[1, 2, 3].map(p => (
+                  {([1, 2, 3] as const).map(p => (
                     <button
                       key={p}
                       onClick={() => quickScore(p, 0)}
                       disabled={scoreBusy}
+                      title={`Начислить ${p} «${short1}» — клавиша ${HOTKEY_LABELS.score[1][p]}`}
                       style={{ ...BTN_SCORE, color: SIDE1.text, borderColor: SIDE1.border }}
                     >
                       +{p}
+                      <span className="kbd">{HOTKEY_LABELS.score[1][p]}</span>
                     </button>
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                  {[1, 2, 3].map(p => (
+                  {([1, 2, 3] as const).map(p => (
                     <button
                       key={p}
                       onClick={() => undoScoreMut.mutate({ side: 1, points: p })}
                       disabled={scoreBusy || match.score1 < p}
-                      title={`Снять ${p} у «${short1}»`}
+                      title={`Снять ${p} у «${short1}» — Shift+${HOTKEY_LABELS.score[1][p]}`}
                       style={BTN_SCORE_MINUS}
                     >
                       −{p}
@@ -1189,15 +1196,17 @@ export default function MatchPage() {
                 <button
                   onClick={() => quickScore(0, 0, true)}
                   disabled={scoreBusy}
-                  style={{ ...BTN_SCORE, background: '#f0e6ff', minWidth: 90, fontSize: '0.95em' }}
+                  title={`Обоюдный — клавиша ${HOTKEY_LABELS.double}`}
+                  style={{ ...BTN_SCORE, background: 'var(--c-double-quiet)', minWidth: 90, fontSize: '0.95em' }}
                 >
                   ⚔ Обоюдный
+                  <span className="kbd">{HOTKEY_LABELS.double}</span>
                 </button>
                 <div style={{ marginTop: 6 }}>
                   <button
                     onClick={() => undoDoubleMut.mutate()}
                     disabled={scoreBusy || match.doubleHitsCount === 0}
-                    title="Снять последний обоюдный"
+                    title={`Снять последний обоюдный — Shift+${HOTKEY_LABELS.double}`}
                     style={{ ...BTN_SCORE_MINUS, minWidth: 90, width: '100%' }}
                   >
                     ⚔−
@@ -1208,24 +1217,26 @@ export default function MatchPage() {
               <div style={{ ...SCORE_COLUMN, borderTopColor: SIDE2.line, background: SIDE2.wash }}>
                 <div style={{ fontSize: '0.85em', color: SIDE2.text, marginBottom: 6, fontWeight: 700 }}>{short2}</div>
                 <div style={{ display: 'flex', gap: 6 }}>
-                  {[1, 2, 3].map(p => (
+                  {([1, 2, 3] as const).map(p => (
                     <button
                       key={p}
                       onClick={() => quickScore(0, p)}
                       disabled={scoreBusy}
+                      title={`Начислить ${p} «${short2}» — клавиша ${HOTKEY_LABELS.score[2][p]}`}
                       style={{ ...BTN_SCORE, color: SIDE2.text, borderColor: SIDE2.border }}
                     >
                       +{p}
+                      <span className="kbd">{HOTKEY_LABELS.score[2][p]}</span>
                     </button>
                   ))}
                 </div>
                 <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
-                  {[1, 2, 3].map(p => (
+                  {([1, 2, 3] as const).map(p => (
                     <button
                       key={p}
                       onClick={() => undoScoreMut.mutate({ side: 2, points: p })}
                       disabled={scoreBusy || match.score2 < p}
-                      title={`Снять ${p} у «${short2}»`}
+                      title={`Снять ${p} у «${short2}» — Shift+${HOTKEY_LABELS.score[2][p]}`}
                       style={BTN_SCORE_MINUS}
                     >
                       −{p}
@@ -1253,15 +1264,15 @@ export default function MatchPage() {
       )}
 
       {/* Exchanges table */}
-      <h2 style={{ margin: '0 0 8px', fontSize: '1em', color: '#555', fontWeight: 600 }}>
+      <h2 style={{ margin: '0 0 8px', fontSize: '1em', color: 'var(--c-text-muted)', fontWeight: 600 }}>
         Сходы ({match.exchanges.length})
       </h2>
       {match.exchanges.length === 0 ? (
-        <p style={{ color: '#aaa', fontSize: '0.9em' }}>Сходов нет</p>
+        <p style={{ color: 'var(--c-text-faint)', fontSize: '0.9em' }}>Сходов нет</p>
       ) : (
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: '0.9em' }}>
           <thead>
-            <tr style={{ background: '#f5f5f5' }}>
+            <tr style={{ background: 'var(--c-surface-sunk)' }}>
               <th style={TH}>#</th>
               <th style={{ ...TH, color: SIDE1.text, borderTop: `3px solid ${SIDE1.line}` }}>{name1}</th>
               <th style={{ ...TH, color: SIDE2.text, borderTop: `3px solid ${SIDE2.line}` }}>{name2}</th>
@@ -1282,7 +1293,7 @@ export default function MatchPage() {
             ))}
           </tbody>
           <tfoot>
-            <tr style={{ fontWeight: 600, background: '#f9f9f9' }}>
+            <tr style={{ fontWeight: 600, background: 'var(--c-surface-sunk)' }}>
               <td style={TD}>Итого</td>
               <td style={{ ...TD, color: SIDE1.text }}>{match.score1}</td>
               <td style={{ ...TD, color: SIDE2.text }}>{match.score2}</td>
@@ -1294,7 +1305,7 @@ export default function MatchPage() {
       )}
 
       {/* Settings */}
-      <details style={{ marginTop: 20, fontSize: '0.8em', color: '#888' }}>
+      <details style={{ marginTop: 20, fontSize: '0.8em', color: 'var(--c-text-faint)' }}>
         <summary style={{ cursor: 'pointer' }}>Настройки встречи</summary>
         <ul style={{ marginTop: 6 }}>
           <li>Время боя: {totalFightSeconds != null ? `${totalFightSeconds} с` : '—'}</li>
@@ -1316,9 +1327,9 @@ const SCOREBOARD: React.CSSProperties = {
   gap: 12,
   margin: '0 0 8px',
   padding: '12px 14px',
-  border: '1px solid #e0e0e0',
-  borderRadius: 8,
-  background: '#fafafa',
+  border: '1px solid var(--c-border)',
+  borderRadius: 'var(--radius-lg)',
+  background: 'var(--c-surface)',
 }
 
 // Блок стороны в шапке и колонка её кнопок. Цвет задаётся на месте (`borderTopColor`
@@ -1332,10 +1343,10 @@ const SCOREBOARD: React.CSSProperties = {
 const SIDE_BTN: React.CSSProperties = {
   borderWidth: 1,
   borderStyle: 'solid',
-  borderRadius: 4,
+  borderRadius: 'var(--radius-sm)',
   padding: '3px 10px',
   cursor: 'pointer',
-  background: '#fff',
+  background: 'var(--c-surface)',
 }
 
 const SIDE_BTN1: React.CSSProperties = { ...SIDE_BTN, color: SIDE1.text, borderColor: SIDE1.border }
@@ -1356,7 +1367,7 @@ const SCORE_COLUMN: React.CSSProperties = {
 }
 
 const TH: React.CSSProperties = {
-  border: '1px solid #ddd',
+  border: '1px solid var(--c-border)',
   padding: '5px 10px',
   textAlign: 'left',
   fontWeight: 600,
@@ -1364,7 +1375,7 @@ const TH: React.CSSProperties = {
 }
 
 const TD: React.CSSProperties = {
-  border: '1px solid #ddd',
+  border: '1px solid var(--c-border)',
   padding: '4px 10px',
 }
 
@@ -1381,10 +1392,10 @@ const BTN_SCORE: React.CSSProperties = {
   padding: '10px 14px',
   fontSize: '1.1em',
   fontWeight: 700,
-  borderRadius: 6,
+  borderRadius: 'var(--radius-md)',
   cursor: 'pointer',
-  border: '1px solid #ddd',
-  background: '#fff',
+  border: '1px solid var(--c-border-strong)',
+  background: 'var(--c-surface)',
 }
 
 // Снятие — исправление ошибки, а не основное действие судьи: та же ширина и
@@ -1393,9 +1404,9 @@ const BTN_SCORE_MINUS: React.CSSProperties = {
   ...BTN_SCORE,
   padding: '6px 14px',
   fontSize: '1em',
-  color: '#b3261e',
-  borderColor: '#e6c9c6',
-  background: '#fff8f7',
+  color: 'var(--c-danger)',
+  borderColor: 'color-mix(in srgb, var(--c-danger) 25%, var(--c-border-strong))',
+  background: 'var(--c-danger-quiet)',
 }
 
 // Правка времени стоит вплотную к цифрам таймера, поэтому кнопки нарочито
@@ -1404,11 +1415,11 @@ const BTN_TIME_ADJUST: React.CSSProperties = {
   padding: '3px 10px',
   fontSize: '0.85em',
   fontWeight: 600,
-  borderRadius: 6,
+  borderRadius: 'var(--radius-md)',
   cursor: 'pointer',
-  border: '1px solid #ddd',
-  background: '#fff',
-  color: '#555',
+  border: '1px solid var(--c-border-strong)',
+  background: 'var(--c-surface)',
+  color: 'var(--c-text-muted)',
   fontVariantNumeric: 'tabular-nums',
 }
 
@@ -1419,8 +1430,8 @@ const BTN_PRIMARY: React.CSSProperties = {
   borderRadius: 6,
   cursor: 'pointer',
   border: 'none',
-  background: '#1976d2',
-  color: '#fff',
+  background: 'var(--c-accent)',
+  color: 'var(--c-text-invert)',
 }
 
 const BTN_SECONDARY: React.CSSProperties = {
@@ -1429,9 +1440,9 @@ const BTN_SECONDARY: React.CSSProperties = {
   fontWeight: 600,
   borderRadius: 6,
   cursor: 'pointer',
-  border: '1px solid #bbb',
-  background: '#fff',
-  color: '#333',
+  border: '1px solid var(--c-border-strong)',
+  background: 'var(--c-surface)',
+  color: 'var(--c-text)',
 }
 
 const BTN_DANGER: React.CSSProperties = {
@@ -1440,9 +1451,9 @@ const BTN_DANGER: React.CSSProperties = {
   fontWeight: 600,
   borderRadius: 6,
   cursor: 'pointer',
-  border: '1px solid #b3261e',
-  background: '#fff',
-  color: '#b3261e',
+  border: '1px solid var(--c-danger)',
+  background: 'var(--c-surface)',
+  color: 'var(--c-danger)',
 }
 
 const BTN_SUCCESS: React.CSSProperties = {
@@ -1452,6 +1463,6 @@ const BTN_SUCCESS: React.CSSProperties = {
   borderRadius: 6,
   cursor: 'pointer',
   border: 'none',
-  background: '#2e7d32',
-  color: '#fff',
+  background: 'var(--c-success)',
+  color: 'var(--c-text-invert)',
 }

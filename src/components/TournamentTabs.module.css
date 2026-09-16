@@ -1,0 +1,59 @@
+/* Разделы турнира. Вторая полоса вкладок на этом экране — над ней, внутри
+ * шапки, стоит переключатель номинаций, и спутать их нельзя: там соседние
+ * турниры (другой адрес, свой статус), здесь разделы одного. Поэтому номинации
+ * остались плашками с плашкой статуса, а разделы — подчёркиванием: разная
+ * форма, разный смысл.
+ */
+
+.tabs {
+  display: flex;
+  gap: var(--sp-1);
+  border-bottom: 1px solid var(--c-border);
+  margin: calc(-1 * var(--sp-2)) 0 var(--sp-5);
+  /* Пять вкладок на ноутбуке помещаются в строку; на узком экране полоса
+     прокручивается, а не переносится: перенос ломает линию подчёркивания. */
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tabs::-webkit-scrollbar {
+  display: none;
+}
+
+.tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: 0 var(--sp-3);
+  min-height: var(--control-h-lg);
+  white-space: nowrap;
+  color: var(--c-text-muted);
+  border-bottom: 2px solid transparent;
+  /* Съедаем линию контейнера, чтобы подчёркивание активной вкладки встало
+     ровно на неё, а не под ней. */
+  margin-bottom: -1px;
+  transition: color var(--transition), border-color var(--transition);
+}
+
+.tab:hover {
+  color: var(--c-text);
+  text-decoration: none;
+}
+
+.tabActive {
+  color: var(--brand-800);
+  border-bottom-color: var(--brand-800);
+  font-weight: 600;
+}
+
+/* Счётчик показывается и когда он ноль: «Состав 0» — это указание, куда идти
+   дальше, а пустая вкладка об этом молчит. */
+.count {
+  font-size: var(--fs-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--c-text-faint);
+}
+
+.tabActive .count {
+  color: var(--brand-600);
+}

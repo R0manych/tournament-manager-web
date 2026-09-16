@@ -1,0 +1,324 @@
+/* Базовый слой: ресет, типографика, вид голых элементов.
+ *
+ * Почему так много стилей на теги, а не на классы. Интерфейс организатора —
+ * 8000 строк TSX с инлайн-стилями и без единого класса. Голые `<button>`,
+ * `<input>`, `<table>` там уже расставлены правильно по смыслу — им не хватает
+ * только вида. Стилизация по тегу даёт его всем 68 кнопкам сразу, не трогая
+ * разметку; классы из `components.css` подключаются дальше, там где нужно
+ * отступить от умолчания.
+ *
+ * Экранов зала это не касается: в `components/display/` и `pages/Display*`
+ * нет ни одной кнопки и ни одного поля ввода — проверено, а не предположено.
+ * Их палитра остаётся полностью своей.
+ */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  font-family: var(--font-body);
+  font-size: var(--fs-base);
+  line-height: var(--lh-base);
+  color: var(--c-text);
+  background: var(--c-bg);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ── Фокус ────────────────────────────────────────────────────────────────
+ * Секретарь ведёт бой второй рукой с клавиатуры, поэтому кольцо фокуса —
+ * рабочий индикатор, а не формальность доступности. `:focus-visible`, а не
+ * `:focus`: после клика мышью кольцо не нужно и мешает.
+ */
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: var(--focus-offset);
+  border-radius: var(--radius-sm);
+}
+
+/* Убираем кольцо у мыши только там, где браузер рисует его по :focus. */
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* ── Типографика ──────────────────────────────────────────────────────────
+ * Заголовки — засечки вслед за логотипом; это и есть «регламентный» характер.
+ * Цвет — brand-800, ровно цвет логотипа, а не чёрный.
+ */
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--font-head);
+  font-weight: 600;
+  line-height: var(--lh-tight);
+  color: var(--brand-800);
+  letter-spacing: -0.01em;
+}
+
+h1 {
+  font-size: var(--fs-xl);
+  margin-bottom: var(--sp-4);
+}
+
+h2 {
+  font-size: var(--fs-lg);
+  margin: var(--sp-8) 0 var(--sp-3);
+}
+
+h3 {
+  font-size: var(--fs-md);
+  margin: var(--sp-5) 0 var(--sp-2);
+}
+
+h4 {
+  font-size: var(--fs-base);
+  margin: var(--sp-4) 0 var(--sp-2);
+}
+
+p {
+  margin-bottom: var(--sp-2);
+}
+
+small {
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+strong {
+  font-weight: 600;
+}
+
+code,
+kbd,
+samp {
+  font-family: var(--font-mono);
+  font-size: 0.92em;
+}
+
+a {
+  color: var(--c-link);
+  text-decoration: none;
+}
+
+a:hover {
+  text-decoration: underline;
+}
+
+/* Списки идут без маркеров: почти все `<ul>` в проекте — это ряды данных,
+   а не проза. Там где маркер нужен по смыслу, он возвращается классом. */
+ul,
+ol {
+  list-style: none;
+}
+
+li {
+  padding: var(--sp-1) 0;
+}
+
+hr {
+  border: 0;
+  border-top: 1px solid var(--c-border);
+  margin: var(--sp-5) 0;
+}
+
+/* ── Кнопки ───────────────────────────────────────────────────────────────
+ * Умолчание — вторичная кнопка: в интерфейсе организатора на экране их до
+ * тридцати, и если каждая будет кричать, не будет видно ни одной. Основное
+ * действие помечается классом `.btn-primary` из `components.css`.
+ *
+ * Класс `.btn` — тот же вид для `<a>`: «+ Создать» и «Открыть табло» ведут по
+ * адресу, и ссылкой они обязаны остаться (средний клик, «открыть в новой
+ * вкладке»), а выглядеть должны кнопкой.
+ */
+button,
+.btn {
+  font: inherit;
+  font-size: var(--fs-sm);
+  line-height: 1;
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-md);
+  min-height: var(--control-h);
+  padding: 0 var(--sp-3);
+  cursor: pointer;
+  transition: background var(--transition), border-color var(--transition),
+    color var(--transition);
+  /* Иконка и подпись внутри кнопки должны стоять на одной линии — в проекте
+     кнопки часто начинаются с символа («⚙», «↩», «✕»). */
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+}
+
+button:hover:not(:disabled),
+a.btn:hover {
+  background: var(--gray-100);
+  border-color: var(--gray-400);
+  color: var(--c-text);
+  text-decoration: none;
+}
+
+button:active:not(:disabled),
+a.btn:active {
+  background: var(--gray-200);
+}
+
+button:disabled {
+  color: var(--gray-400);
+  background: var(--gray-50);
+  border-color: var(--c-border);
+  cursor: not-allowed;
+}
+
+/* ── Поля ввода ───────────────────────────────────────────────────────────*/
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: var(--fs-base);
+  color: var(--c-text);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-md);
+  padding: 0 var(--sp-3);
+  min-height: var(--control-h);
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+textarea {
+  padding: var(--sp-2) var(--sp-3);
+  line-height: var(--lh-base);
+  resize: vertical;
+}
+
+input:hover:not(:disabled),
+select:hover:not(:disabled),
+textarea:hover:not(:disabled) {
+  border-color: var(--gray-400);
+}
+
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible {
+  outline: none;
+  border-color: var(--brand-500);
+  box-shadow: 0 0 0 3px var(--brand-100);
+}
+
+input:disabled,
+select:disabled,
+textarea:disabled {
+  color: var(--gray-400);
+  background: var(--gray-50);
+  cursor: not-allowed;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--gray-400);
+}
+
+/* Чекбокс и радио — не текстовые поля, рамка и высота им только мешают. */
+input[type='checkbox'],
+input[type='radio'] {
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  width: 16px;
+  height: 16px;
+  accent-color: var(--brand-600);
+  cursor: pointer;
+}
+
+input[type='file'] {
+  padding: var(--sp-1);
+  font-size: var(--fs-sm);
+}
+
+label {
+  color: var(--c-text);
+}
+
+fieldset {
+  border: 1px solid var(--c-border);
+  border-radius: var(--radius-md);
+  padding: var(--sp-4);
+}
+
+legend {
+  padding: 0 var(--sp-2);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--c-text-muted);
+}
+
+/* ── Таблицы ──────────────────────────────────────────────────────────────
+ * Плотнее прежнего: таблицы здесь — турнирные, и лишние 4px на строке
+ * выталкивают группу за край экрана ноутбука.
+ */
+table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: var(--fs-sm);
+}
+
+th,
+td {
+  text-align: left;
+  padding: var(--sp-2) var(--sp-3);
+  border-bottom: 1px solid var(--c-border);
+}
+
+th {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--c-text-muted);
+  background: var(--c-surface-sunk);
+  white-space: nowrap;
+}
+
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* Счёт, время и номера боёв — табличными цифрами, иначе колонка дёргается
+   при каждом уколе. */
+td.num,
+th.num {
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* ── Прочее ───────────────────────────────────────────────────────────────*/
+img {
+  max-width: 100%;
+  display: block;
+}
+
+::selection {
+  background: var(--brand-200);
+}
+
+/* Уважаем системную настройку: анимации здесь декоративные, отказ от них
+   ничего не ломает. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}
