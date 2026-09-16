@@ -6,6 +6,7 @@ import { groupsApi, type SaveGroupItem } from '../api/groups'
 import TournamentBracketView from './bracket/TournamentBracketView'
 import type { Encounter, Match, MatchPlacement, TournamentParticipant, TournamentStatus } from '../api/types'
 import { TOURNAMENT_STATUS_LABELS } from '../api/types'
+import { isDemoMode } from '../lib/demoMode'
 
 /** Одна ошибка валидации формата: `FormatError(Path, Code, Message)` с сервера. */
 interface FormatIssue {
@@ -191,7 +192,10 @@ export default function TournamentFormatSection({
     if (!formatLoaded) {
       return (
         <p className="empty">
-          Формат не загружен — рисовать нечего. Загрузите YAML на вкладке «Формат».
+          {isDemoMode
+            // Вкладки «Формат» в демо-режиме нет — отсылать к ней некуда.
+            ? 'Формат турнира не загружен — сетку показать нечем.'
+            : 'Формат не загружен — рисовать нечего. Загрузите YAML на вкладке «Формат».'}
         </p>
       )
     }
@@ -204,7 +208,10 @@ export default function TournamentFormatSection({
         encounters={encounters}
         savedGroups={savedGroups}
         placements={placements}
-        groupsEditable={status === 'Draft'}
+        // Демо-режим — витрина только для просмотра: перетаскивание участников
+        // между группами пишет состав на сервер, поэтому здесь всегда false,
+        // независимо от статуса турнира.
+        groupsEditable={!isDemoMode && status === 'Draft'}
         groupsGenerating={groupsGenerating}
         groupsLockedNote={
           status === 'Scheduled'
@@ -214,7 +221,7 @@ export default function TournamentFormatSection({
               : undefined
         }
         generateGroupsLabel={generateGroupsLabel}
-        onGenerateGroups={onGenerateGroups}
+        onGenerateGroups={isDemoMode ? undefined : onGenerateGroups}
       />
     )
   }

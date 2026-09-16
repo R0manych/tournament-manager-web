@@ -5,6 +5,7 @@ import { tournamentsApi } from '../api/tournaments'
 import type { TournamentSummary } from '../api/types'
 import { groupIntoEvents, type TournamentEvent } from '../lib/tournamentEvents'
 import { formatDateRange } from '../lib/formatDate'
+import { isDemoMode } from '../lib/demoMode'
 import StatusBadge from '../components/StatusBadge'
 import s from './TournamentsPage.module.css'
 
@@ -88,9 +89,22 @@ export default function TournamentsPage() {
     <div>
       <div className={s.head}>
         <h1>Турниры</h1>
-        <Link to="/admin/tournaments/new" className="btn-primary btn-lg">
-          + Создать
-        </Link>
+        {/* Демо-режим — витрина только для просмотра: создание турниров
+            отключено, но кнопка остаётся на месте, а не пропадает молча. */}
+        {isDemoMode ? (
+          <button
+            type="button"
+            className="btn-primary btn-lg"
+            disabled
+            title="Демо-режим: создание турниров отключено"
+          >
+            + Создать
+          </button>
+        ) : (
+          <Link to="/admin/tournaments/new" className="btn-primary btn-lg">
+            + Создать
+          </Link>
+        )}
       </div>
 
       {isLoading && <p className="muted">Загрузка…</p>}

@@ -1,11 +1,13 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, Navigate, useNavigate, useParams } from 'react-router-dom'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
 import { apiErrorMessage } from '../api/client'
 import type { CreateMatchRequest } from '../api/types'
 import { participantName } from '../api/types'
+import { tournamentTabPath } from '../lib/tournamentTabs'
+import { isDemoMode } from '../lib/demoMode'
 import styles from './MatchCreatePage.module.css'
 
 // Ручное создание встречи (ФТ-2.1): два участника, при желании время и
@@ -57,6 +59,11 @@ export default function MatchCreatePage() {
 
   if (isLoading) return <p>Загрузка...</p>
   if (!tournament) return <p>Турнир не найден</p>
+
+  // Ручное создание встречи — чистая запись, и страница со списком встреч,
+  // откуда сюда обычно попадают, в демо-режиме уже недоступна (редирект на
+  // «Сетку»). Закрываем и прямой адрес тем же флагом.
+  if (isDemoMode) return <Navigate to={tournamentTabPath(id!, 'bracket')} replace />
 
   const backTo = `/tournaments/${id}/matches`
   const crumbs = (

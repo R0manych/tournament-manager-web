@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Link, useParams } from 'react-router-dom'
+import { Link, Navigate, useParams } from 'react-router-dom'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
 import { encountersApi } from '../api/encounters'
@@ -12,6 +12,8 @@ import { buildBoutOrder, compareBoutOrder, describePlacement } from '../componen
 import MatchStatusBadge from '../components/MatchStatusBadge'
 import PisteAssign from '../components/PisteAssign'
 import { usePistes } from '../components/usePistes'
+import { tournamentTabPath } from '../lib/tournamentTabs'
+import { isDemoMode } from '../lib/demoMode'
 
 function MatchRow({
   match,
@@ -172,6 +174,12 @@ export default function TournamentMatchesPage() {
   })
 
   const hasPistes = (pistes?.length ?? 0) > 0
+
+  // Демо-режим — публичная витрина только для просмотра (docs/README-deploy.md,
+  // «Демо-режим»): страница встреч даёт ввод счёта, назначение ристалищ и
+  // создание встречи вручную — это отдельный маршрут, а не вкладка внутри
+  // `TournamentDetailPage`, поэтому прячется своим редиректом на «Сетку».
+  if (isDemoMode) return <Navigate to={tournamentTabPath(id!, 'bracket')} replace />
 
   if (tLoading) return <p>Загрузка...</p>
   if (!tournament) return <p>Турнир не найден</p>

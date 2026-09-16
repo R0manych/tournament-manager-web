@@ -12,6 +12,13 @@ RUN npm ci
 ARG VITE_APP_ENV=Production
 ENV VITE_APP_ENV=$VITE_APP_ENV
 
+# Демо-режим (публичная витрина только для просмотра, без админки) — та же
+# ловушка: подставляется на сборке, не в рантайме. По умолчанию выключен —
+# обычный релизный образ демо-режима не содержит. Собрать демо-образ:
+# `docker build --build-arg VITE_DEMO_MODE=true -t <tag>-demo .`
+ARG VITE_DEMO_MODE=false
+ENV VITE_DEMO_MODE=$VITE_DEMO_MODE
+
 # Собираем приложение
 COPY . .
 RUN npm run build

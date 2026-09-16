@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useNavigate, Link } from 'react-router-dom'
+import { useNavigate, Link, Navigate } from 'react-router-dom'
 import { tournamentsApi } from '../api/tournaments'
 import type { CreateTournamentRequest } from '../api/types'
+import { isDemoMode } from '../lib/demoMode'
 
 export default function TournamentCreatePage() {
   const navigate = useNavigate()
@@ -61,6 +62,10 @@ export default function TournamentCreatePage() {
     e.preventDefault()
     mut.mutate()
   }
+
+  // Кнопка на списке турниров уже отключена (демо-режим — только просмотр),
+  // но адрес всё равно можно набрать руками — маршрут закрыт тем же флагом.
+  if (isDemoMode) return <Navigate to="/" replace />
 
   return (
     <div style={{ maxWidth: 560 }}>

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useLocation, useParams } from 'react-router-dom'
+import { Navigate, useLocation, useParams } from 'react-router-dom'
 import { useState, useEffect, useMemo } from 'react'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
@@ -10,7 +10,7 @@ import type { CreateMatchRequest, Match, TournamentStatus } from '../api/types'
 import { participantName, participantClub } from '../api/types'
 import TournamentHeader from '../components/TournamentHeader'
 import TournamentTabs from '../components/TournamentTabs'
-import { tabFromPathname } from '../lib/tournamentTabs'
+import { tabFromPathname, tournamentTabPath } from '../lib/tournamentTabs'
 import TournamentFormatSection from '../components/TournamentFormatSection'
 import TeamsSection from '../components/TeamsSection'
 import PistesSection from '../components/PistesSection'
@@ -18,6 +18,7 @@ import { usePistes } from '../components/usePistes'
 import s from './TournamentDetailPage.module.css'
 import { groupsApi, type SaveGroupItem } from '../api/groups'
 import { isProduction } from '../lib/env'
+import { isDemoMode } from '../lib/demoMode'
 import {
   buildSwissPool, calculateGroupStandings, cellParticipants, createCellLookup, decidedWinner,
   encountersToStandingsMatches, findCell, grandFinalHint, isEmptySlot, isFinishedMatch,
@@ -888,8 +889,18 @@ export default function TournamentDetailPage() {
   if (isLoading) return <p>Загрузка...</p>
   if (!tournament) return <p>Турнир не найден</p>
 
+  // Демо-режим — публичная витрина только для просмотра (docs/README-deploy.md,
+  // «Демо-режим»): на карточке турнира остаётся одна вкладка «Сетка». Если
+  // адрес указывает на любой другой раздел — в том числе на «Состав», который
+  // открывается по умолчанию, — уводим на сетку, а не рисуем скрытый раздел.
+  if (isDemoMode && tab !== 'bracket') {
+    return <Navigate to={tournamentTabPath(id!, 'bracket')} replace />
+  }
+
   const isTeam = tournament.participantKind === 'Team'
-  const transitions = STATUS_TRANSITIONS[tournament.status]
+  // Переходы статуса (старт боёв, завершение, сброс, отмена) пишут данные —
+  // в демо-режиме кнопок нет вовсе, а не «есть, но не нажимаются».
+  const transitions = isDemoMode ? [] : STATUS_TRANSITIONS[tournament.status]
   // Кнопки генерации по этапам: групповые бои формируются из панели групп (Draft);
   // плейофф/DE/швейцарка — по ходу турнира.
   const canGeneratePlayoff = tournament.status === 'Scheduled' || tournament.status === 'Active'
@@ -1072,8 +1083,10 @@ export default function TournamentDetailPage() {
         <>
           {/* Генерация следующего этапа стоит над сеткой: решение принимают,
               глядя на неё. Групповые бои формируются из панели групп внутри
-              самой сетки (только в черновике). */}
-          {(sePhases.length > 0 || dePhases.length > 0 || swissPhases.length > 0) && (
+              самой сетки (только в черновике).
+              Демо-режим: генерация пишет данные, поэтому в витрине её нет —
+              не задизейблена, а не рисуется вовсе. */}
+          {!isDemoMode && (sePhases.length > 0 || dePhases.length > 0 || swissPhases.length > 0) && (
             <div className={s.generate}>
               {canGeneratePlayoff && sePhases.map(phase => (
                 <button
@@ -1126,7 +1139,9 @@ export default function TournamentDetailPage() {
             view="bracket"
             groupsGenerating={generateMut.isPending}
             generateGroupsLabel={isTeam ? 'Сформировать встречи группового этапа' : 'Сформировать бои группового этапа'}
-            onGenerateGroups={(phaseId, groups) => generateMut.mutate({ phaseId, groups })}
+            // Демо-режим сам форсирует read-only внутри секции (groupsEditable),
+            // но и обработчик не передаём — двойная, но дешёвая подстраховка.
+            onGenerateGroups={isDemoMode ? undefined : (phaseId, groups) => generateMut.mutate({ phaseId, groups })}
           />
         </>
       )}

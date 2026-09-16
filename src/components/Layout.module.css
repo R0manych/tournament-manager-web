@@ -43,6 +43,15 @@
   gap: var(--sp-1);
 }
 
+/* Демо-бейдж прижат к правому краю шапки — подальше от навигации, чтобы не
+   читался как ещё один раздел. Свои цвета не заводим: `.badge-warn` уже даёт
+   контраст, читаемый и на белом, и на navy. */
+.demoBadge {
+  margin-left: auto;
+  font-size: var(--fs-sm);
+  padding: var(--sp-1) var(--sp-3);
+}
+
 .link {
   padding: var(--sp-2) var(--sp-3);
   border-radius: var(--radius-md);

@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import type { ParticipantKind } from '../api/types'
 import { tournamentTabPath, type TournamentTab } from '../lib/tournamentTabs'
+import { isDemoMode } from '../lib/demoMode'
 import s from './TournamentTabs.module.css'
 
 // Полоса разделов турнира. Ключи и адреса — в `lib/tournamentTabs.ts`.
@@ -42,9 +43,15 @@ export default function TournamentTabs({ tournamentId, active, participantKind, 
     { key: 'pistes', label: 'Ристалища', count: counts.pistes, title: 'Площадки турнира и табло каждой из них' },
   ]
 
+  // Демо-режим — публичная витрина только для просмотра: состав, формат, бои
+  // (ввод счёта) и ристалища скрыты целиком, остаётся только читаемая сетка.
+  // Активную вкладку на «Сетку» переводит страница, а не полоса вкладок —
+  // здесь только сокращённый список.
+  const visibleItems = isDemoMode ? items.filter(item => item.key === 'bracket') : items
+
   return (
     <nav className={s.tabs} aria-label="Разделы турнира">
-      {items.map(item => {
+      {visibleItems.map(item => {
         const isActive = item.key === active
         const body = (
           <>

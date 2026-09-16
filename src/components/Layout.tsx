@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router-dom'
+import { isDemoMode } from '../lib/demoMode'
 import s from './Layout.module.css'
 
 // Активный раздел подсвечивается через NavLink, а не сравнением с
@@ -29,6 +30,14 @@ export default function Layout() {
             Бойцы
           </NavLink>
         </div>
+        {/* Публичная витрина только для просмотра (docs/README-deploy.md,
+            «Демо-режим»): заметный, но не кричащий бейдж — организатор должен
+            сразу узнать сборку, посетитель не должен решить, что сайт сломан. */}
+        {isDemoMode && (
+          <span className={`badge badge-warn ${s.demoBadge}`} title="Публичная витрина: только просмотр сетки и итогов, без создания турниров и ввода результатов">
+            Демо-режим
+          </span>
+        )}
       </nav>
       <main className={s.main}>
         <Outlet />
