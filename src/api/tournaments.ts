@@ -29,6 +29,12 @@ export const tournamentsApi = {
     api.post(`/tournaments/${id}/participants`, { participantId, seed }),
   removeParticipant: (id: string, participantId: string) =>
     api.delete(`/tournaments/${id}/participants/${participantId}`),
+  // Явка (инвариант 66): PUT ставит отметку, DELETE снимает. Оба идемпотентны,
+  // регистрацию не трогают.
+  checkIn: (id: string, participantId: string) =>
+    api.put<void>(`/tournaments/${id}/participants/${participantId}/check-in`),
+  undoCheckIn: (id: string, participantId: string) =>
+    api.delete(`/tournaments/${id}/participants/${participantId}/check-in`),
 
   format: {
     get: (id: string) => api.get<TournamentFormat>(`/tournaments/${id}/format`),

@@ -1691,6 +1691,146 @@ export function lbRoundSlots<T>(
   return out
 }
 
+/**
+ * Посадка выбывших из UB в нижнюю сетку: для каждого раунда LB с
+ * `dropdownsFrom` — перестановка, где `order[j]` — номер пары раунда UB, чей
+ * проигравший садится на j-е место выбывших (`lbRoundSlots`).
+ *
+ * Раньше выбывшие садились по порядку: проигравший пары 1 UB шёл на место 1 в
+ * LB, то есть оставался в той же части сетки, что и бойцы, которых он уже
+ * встречал наверху, — и на турнире повтор встречи случался уже через раунд.
+ * Правило: боец падает в зеркально противоположный слот. Голое «развернуть
+ * порядок» на каждом сбросе не годится — на втором сбросе разворот возвращает
+ * полуфиналиста UB ровно к тем, кого он выбил в первом раунде. Поэтому посадка
+ * выбирается по структуре сетки: на каждое место выбывших считается, скольких
+ * бойцов, способных до него дойти, выбывший уже мог встретить в UB, и берётся
+ * посадка с наименьшим числом возможных повторов; из равных — ближайшая к
+ * зеркальной (j-е место ← пара n−1−j).
+ *
+ * Чистая функция формата: от результатов не зависит, поэтому отрисовка и
+ * генератор садят бойцов одинаково.
+ */
+export function dropoutOrders(phase: DEPhase): Record<string, number[]> {
+  const ubRounds = phase.upperBracket.rounds
+  const ubCounts = computeUBMatchCounts(phase)
+  const hasByes = new Set(phase.upperBracket.slots.map(s => s.entersAt).filter(Boolean))
+
+  // Ячейка UB `[раунд, пара]`. Проигравший ячейки `a` мог встретить выбывшего
+  // из `b`, только если `a` лежит в поддереве `b`: путь `b` к ней проходил.
+  type Cell = [number, number]
+  const inSubtree = ([r, i]: Cell, [kr, ki]: Cell): boolean => {
+    if (r >= kr) return false
+    for (let x = r + 1; x <= kr; x++) i = hasByes.has(ubRounds[x].id) ? i : Math.floor(i / 2)
+    return i === ki
+  }
+
+  const orders: Record<string, number[]> = {}
+  // На каждое место раунда LB — ячейки UB, выбывшие из которых могут на нём оказаться.
+  let carried: Cell[][] = phase.lowerBracket.slots.map(() => [])
+  for (const round of phase.lowerBracket.rounds) {
+    let slots = carried
+    const ubRi = round.dropdownsFrom ? ubRounds.findIndex(r => r.id === round.dropdownsFrom) : -1
+    if (ubRi >= 0) {
+      const n = ubCounts[ubRounds[ubRi].id] ?? 0
+      const identity = Array.from({ length: n }, (_, k) => k)
+      // Соседи выбывших по раунду: из той же раскладки `lbRoundSlots` по меткам.
+      const layout = lbRoundSlots<number>(carried.map((_, c) => c), identity.map(j => -1 - j))
+      const partnerOf = (j: number): number => {
+        const s = layout.indexOf(-1 - j)
+        return layout[s ^ 1] ?? -1
+      }
+      const conflicts = (k: number, j: number): number => {
+        const c = partnerOf(j)
+        return c >= 0 ? carried[c].filter(cell => inSubtree(cell, [ubRi, k])).length : 0
+      }
+      // Вес повтора много больше штрафа за отход от зеркала: сначала повторы, потом зеркальность.
+      const order = carried.length === 0
+        ? identity
+        : minCostAssignment(n, (k, j) => conflicts(k, j) * 1000 + (j === n - 1 - k ? 0 : 1))
+      orders[round.id] = order
+      slots = lbRoundSlots(carried, order.map(k => [[ubRi, k] as Cell]))
+    }
+    carried = []
+    for (let s = 0; s + 1 < slots.length; s += 2) carried.push([...slots[s], ...slots[s + 1]])
+  }
+  return orders
+}
+
+/**
+ * Назначение минимальной стоимости (венгерский алгоритм, O(n³)): результат —
+ * `order`, где `order[j]` — работник `k`, назначенный на место `j`.
+ */
+function minCostAssignment(n: number, cost: (k: number, j: number) => number): number[] {
+  const INF = Number.POSITIVE_INFINITY
+  const u = new Array<number>(n + 1).fill(0)
+  const v = new Array<number>(n + 1).fill(0)
+  const p = new Array<number>(n + 1).fill(0)   // p[j] — работник на месте j (1-based)
+  const way = new Array<number>(n + 1).fill(0)
+  for (let i = 1; i <= n; i++) {
+    p[0] = i
+    let j0 = 0
+    const minv = new Array<number>(n + 1).fill(INF)
+    const used = new Array<boolean>(n + 1).fill(false)
+    do {
+      used[j0] = true
+      const i0 = p[j0]
+      let delta = INF, j1 = 0
+      for (let j = 1; j <= n; j++) {
+        if (used[j]) continue
+        const cur = cost(i0 - 1, j - 1) - u[i0] - v[j]
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0 }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j }
+      }
+      for (let j = 0; j <= n; j++) {
+        if (used[j]) { u[p[j]] += delta; v[j] -= delta }
+        else minv[j] -= delta
+      }
+      j0 = j1
+    } while (p[j0] !== 0)
+    do {
+      const j1 = way[j0]
+      p[j0] = p[j1]
+      j0 = j1
+    } while (j0)
+  }
+  return Array.from({ length: n }, (_, j) => p[j + 1] - 1)
+}
+
+/**
+ * Пары раунда LB: пришедшие по самой LB плюс выбывшие из UB, посаженные по
+ * `dropoutOrders`. Общая для отрисовки и генератора.
+ *
+ * Совместимость: турниры, где раунд уже сгенерирован по старому правилу
+ * (выбывшие по порядку), должны читаться как были созданы. Если созданные в
+ * ячейках встречи противоречат зеркальной посадке, но сходятся с прямой, —
+ * раунд раскладывается по прямой.
+ */
+export function lbRoundPairs<M extends PlaceableMatch>(
+  carried: (string | null)[],
+  losers: (string | null)[] | null,
+  order: number[] | undefined,
+  roundId: string,
+  lookup: PhaseCellLookup<M>,
+): SlotPair[] {
+  const toPairs = (slots: (string | null)[]): SlotPair[] => {
+    const pairs: SlotPair[] = []
+    for (let i = 0; i + 1 < slots.length; i += 2) pairs.push([slots[i], slots[i + 1]])
+    return pairs
+  }
+  const straight = toPairs(lbRoundSlots(carried, losers))
+  if (!losers || !order) return straight
+  const seated = toPairs(lbRoundSlots(carried, order.map(k => losers[k] ?? null)))
+
+  // Сколько пар раскладки совпадает с уже созданными встречами раунда.
+  const hits = (pairs: SlotPair[]): number =>
+    pairs.filter((pair, i) => {
+      const m = findCell(lookup, roundId, i, pair)
+      const ids = pair.filter((f): f is string => !!f && !isEmptySlot(f))
+      return !!m && ids.length > 0 && ids.every(f => f === m.fighter1Id || f === m.fighter2Id)
+    }).length
+  return hits(straight) > hits(seated) ? straight : seated
+}
+
 export function resolveDERoundPairs(
   phase: DEPhase,
   groupStandings: GroupStanding[][],
@@ -1768,22 +1908,21 @@ export function resolveDERoundPairs(
     return ubPairs[ubRi].map((pair, i) => loserOf(ubRounds[ubRi].id, i, pair))
   }
 
-  const toPairs = (slots: (string | null)[]): Pair[] => {
-    const pairs: Pair[] = []
-    for (let i = 0; i + 1 < slots.length; i += 2) pairs.push([slots[i], slots[i + 1]])
-    return pairs
-  }
+  // Выбывшие садятся зеркально (`dropoutOrders`) — та же посадка, что в генераторе.
+  const orders = dropoutOrders(phase)
+  const roundPairs = (carried: (string | null)[], ri: number): Pair[] =>
+    lbRoundPairs(carried, dropoutsFor(ri), orders[lbRounds[ri].id], lbRounds[ri].id, lookup)
 
   const lbPairs: Pair[][] = []
-  {
+  if (lbRounds.length > 0) {
     // Первый раунд LB: прямые слоты и/или выбывшие из указанного раунда UB.
-    const r0 = toPairs(lbRoundSlots(lbDirectSlots, dropoutsFor(0)))
+    const r0 = roundPairs(lbDirectSlots, 0)
     // Only resolve names if LB first-round matches actually exist in the DB
-    if (lbRounds.length > 0 && hasRoundMatches(r0, lbRounds[0].id)) {
+    if (hasRoundMatches(r0, lbRounds[0].id)) {
       lbPairs.push(r0)
       for (let ri = 1; ri < lbRounds.length; ri++) {
         const prevWinners = lbPairs[ri - 1].map((pair, i) => winnerOf(lbRounds[ri - 1].id, i, pair))
-        lbPairs.push(toPairs(lbRoundSlots(prevWinners, dropoutsFor(ri))))
+        lbPairs.push(roundPairs(prevWinners, ri))
       }
     }
   }
@@ -1836,6 +1975,7 @@ export function buildLBRounds(
   }
   const fullNameOf = fullNameResolver(participants)
 
+  const orders = dropoutOrders(phase)
   let currentWinners = slots.length
   return rounds.map((round, ri) => {
     const isDropout = !!round.dropdownsFrom
@@ -1854,8 +1994,15 @@ export function buildLBRounds(
     const carried: BracketSlot[] = ri === 0
       ? slots.map(s => formatSlotLabel(s.source, s.rank))
       : Array.from({ length: currentWinners }, () => ({ label: 'Победитель LB' }))
+    // Номер пары UB в подписи — по зеркальной посадке (`dropoutOrders`), чтобы
+    // до генерации было видно, кто куда упадёт.
+    const order = orders[round.id]
     const dropouts: BracketSlot[] | null = isDropout
-      ? Array.from({ length: dropCount }, () => ({ label: `↓ из ${dropFromRoundName ?? 'UB'}`, isDropdown: true }))
+      ? Array.from({ length: dropCount }, (_, j) => ({
+          label: `↓ из ${dropFromRoundName ?? 'UB'}`,
+          sublabel: order ? `пара ${(order[j] ?? j) + 1}` : undefined,
+          isDropdown: true,
+        }))
       : null
     const placeholders = lbRoundSlots(carried, dropouts)
     currentWinners = matchCount

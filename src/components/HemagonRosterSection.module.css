@@ -1,0 +1,164 @@
+/* Заявки Hemagon (`HemagonRosterSection`): список заявленных на номинацию и что
+ * с каждым из них сейчас в турнире. Общие части раздела (шапка, поиск, фильтры) —
+ * в `ParticipantsSection.module.css`. */
+
+.section {
+  margin-top: var(--sp-10);
+  max-width: 980px;
+}
+
+.hint {
+  margin: 0 0 var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.warn {
+  margin: 0 0 var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  font-size: var(--fs-sm);
+  color: var(--c-warn);
+  background: var(--c-warn-quiet);
+  border-radius: var(--radius-md);
+}
+
+.ok {
+  margin-bottom: var(--sp-3);
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--c-success);
+  background: var(--c-success-quiet);
+  border-radius: var(--radius-md);
+}
+
+.conflicts {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-5);
+  font-size: var(--fs-sm);
+}
+
+.failed {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+/* ── Выбор номинации ──────────────────────────────────────────────────────*/
+.picker {
+  max-width: 720px;
+}
+
+.pickerForm {
+  display: flex;
+  gap: var(--sp-2);
+}
+
+.nominations {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-top: var(--sp-4);
+}
+
+.hemagonTitle {
+  font-weight: 600;
+}
+
+.nomination {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  text-align: left;
+}
+
+/* ── Таблица ──────────────────────────────────────────────────────────────*/
+.meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-3);
+  font-size: var(--fs-sm);
+}
+
+/* Широкая таблица на узком экране прокручивается внутри карточки, а не
+   растягивает страницу. */
+.tableWrap {
+  overflow-x: auto;
+}
+
+.table {
+  min-width: 760px;
+}
+
+.table td {
+  vertical-align: middle;
+}
+
+.check {
+  width: 32px;
+}
+
+.club {
+  font-size: var(--fs-sm);
+  color: var(--c-text-muted);
+}
+
+.sub {
+  font-size: var(--fs-xs);
+  color: var(--c-text-faint);
+}
+
+/* Уже в турнире — строка спокойнее остальных: работа с ней сделана, глаз
+   должен цепляться за тех, кого ещё нет. */
+.inTournament td {
+  background: var(--brand-50);
+}
+
+.nameEdit {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--sp-1);
+}
+
+.nameEdit input {
+  min-width: 0;
+}
+
+.nameEdit .sub {
+  grid-column: 1 / -1;
+  color: var(--c-warn);
+}
+
+.choice {
+  max-width: 260px;
+}
+
+.actionsHead {
+  text-align: right;
+}
+
+.actions {
+  white-space: nowrap;
+  text-align: right;
+}
+
+.actions > * + * {
+  margin-left: var(--sp-1);
+}
+
+/* Пакетное действие прилипает к низу экрана: список из тридцати заявок длиннее
+   окна, а кнопка нужна там, где закончили отмечать. */
+.bulk {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  flex-wrap: wrap;
+  margin-top: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  background: var(--c-surface);
+  border: 1px solid var(--c-border-strong);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+}

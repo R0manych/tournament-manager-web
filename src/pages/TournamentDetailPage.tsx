@@ -1,18 +1,20 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Navigate, useLocation, useParams } from 'react-router-dom'
-import { useState, useEffect, useMemo } from 'react'
+import { useMemo } from 'react'
 import { tournamentsApi } from '../api/tournaments'
 import { matchesApi } from '../api/matches'
 import { encountersApi } from '../api/encounters'
 import { teamsApi } from '../api/teams'
 import { fightersApi } from '../api/fighters'
 import type { CreateMatchRequest, Match, TournamentStatus } from '../api/types'
-import { participantName, participantClub } from '../api/types'
+import { participantName } from '../api/types'
 import TournamentHeader from '../components/TournamentHeader'
 import TournamentTabs from '../components/TournamentTabs'
 import { tabFromPathname, tournamentTabPath } from '../lib/tournamentTabs'
 import TournamentFormatSection from '../components/TournamentFormatSection'
 import TeamsSection from '../components/TeamsSection'
+import ParticipantsSection from '../components/ParticipantsSection'
+import HemagonRosterSection from '../components/HemagonRosterSection'
 import PistesSection from '../components/PistesSection'
 import { usePistes } from '../components/usePistes'
 import s from './TournamentDetailPage.module.css'
@@ -23,7 +25,7 @@ import {
   buildSwissPool, calculateGroupStandings, cellParticipants, createCellLookup, decidedWinner,
   encountersToStandingsMatches, findCell, grandFinalHint, isEmptySlot, isFinishedMatch,
   matchesOfPhase, pairLoser, pairWinner, placementsOf,
-  lbRoundSlots, planSwissNextRound, resolveBracketSlot, resolveGrandFinalSeries,
+  dropoutOrders, lbRoundPairs, planSwissNextRound, resolveBracketSlot, resolveGrandFinalSeries,
   resolveSourcePhaseGroups, resolvePlayoffSlots, seRounds,
   GRAND_FINAL_RESET_ROUND_ID, GRAND_FINAL_ROUND_ID, THIRD_PLACE_ROUND_ID,
 } from '../components/bracket/bracketUtils'
@@ -140,33 +142,6 @@ export default function TournamentDetailPage() {
     },
     onError: (err: unknown) =>
       alert((err as { problem?: { detail?: string } })?.problem?.detail ?? 'Ошибка смены статуса'),
-  })
-
-  const [selectedFighterId, setSelectedFighterId] = useState('')
-  const [seed, setSeed] = useState('')
-
-  useEffect(() => {
-    if (tournament) setSeed(String(tournament.participants.length + 1))
-  }, [tournament?.participants.length])
-
-  const addParticipantMut = useMutation({
-    mutationFn: () =>
-      tournamentsApi.addParticipant(id!, selectedFighterId, seed ? +seed : undefined),
-    onSuccess: () => {
-      setSelectedFighterId('')
-      qc.invalidateQueries({ queryKey: ['tournaments', id] })
-    },
-  })
-
-  const removeParticipantMut = useMutation({
-    mutationFn: (fighterId: string) => tournamentsApi.removeParticipant(id!, fighterId),
-    onSuccess: () => {
-      qc.invalidateQueries({ queryKey: ['tournaments', id] })
-      // Состав сохранённых групп сервер при снятии не чистит — расхождение
-      // считает `savedGroupsDrift`, и панель групп обязана его перечитать.
-      qc.invalidateQueries({ queryKey: ['tournament-groups', id] })
-    },
-    onError: (err: unknown) => alert(generationError(err, 'Не удалось снять участника')),
   })
 
   // Single group-panel action: persist the composition dragged together in the
@@ -563,18 +538,18 @@ export default function TournamentDetailPage() {
         if (ubRi < 0 || !ubRoundPairs[ubRi]) return null
         return ubRoundPairs[ubRi].map((pair, i) => loserOf(ubRounds[ubRi].id, i, pair))
       }
-      const toPairs = (slots: (string | null)[]): Pair[] => {
-        const pairs: Pair[] = []
-        for (let i = 0; i + 1 < slots.length; i += 2) pairs.push([slots[i], slots[i + 1]])
-        return pairs
-      }
+      // Выбывшие садятся в LB зеркально (`dropoutOrders`), чтобы не встретить
+      // раньше времени тех, с кем уже бились в UB.
+      const orders = dropoutOrders(dePhase)
+      const roundPairs = (carried: (string | null)[], ri: number): Pair[] =>
+        lbRoundPairs(carried, dropoutsFor(ri), orders[lbRounds[ri].id], lbRounds[ri].id, lookup)
 
-      const lbRoundPairs: Pair[][] = []
-      {
-        lbRoundPairs.push(toPairs(lbRoundSlots(lbDirectSlots, dropoutsFor(0))))
+      const lbPairsByRound: Pair[][] = []
+      if (lbRounds.length > 0) {
+        lbPairsByRound.push(roundPairs(lbDirectSlots, 0))
         for (let ri = 1; ri < lbRounds.length; ri++) {
-          const prevWinners = lbRoundPairs[ri - 1].map((pair, i) => winnerOf(lbRounds[ri - 1].id, i, pair))
-          lbRoundPairs.push(toPairs(lbRoundSlots(prevWinners, dropoutsFor(ri))))
+          const prevWinners = lbPairsByRound[ri - 1].map((pair, i) => winnerOf(lbRounds[ri - 1].id, i, pair))
+          lbPairsByRound.push(roundPairs(prevWinners, ri))
         }
       }
 
@@ -602,7 +577,7 @@ export default function TournamentDetailPage() {
           }
           return null
         }
-        return scan(ubRoundPairs, ubRounds) ?? scan(lbRoundPairs, lbRounds)
+        return scan(ubRoundPairs, ubRounds) ?? scan(lbPairsByRound, lbRounds)
       }
 
       const creates: CreateMatchRequest[] = []
@@ -628,15 +603,15 @@ export default function TournamentDetailPage() {
       }
 
       // Walk LB: same logic, also wait for dropdown source in UB to complete
-      for (let ri = 0; ri < lbRoundPairs.length; ri++) {
-        if (ri > 0 && !isComplete(lbRoundPairs[ri - 1], lbRounds[ri - 1].id)) break
+      for (let ri = 0; ri < lbPairsByRound.length; ri++) {
+        if (ri > 0 && !isComplete(lbPairsByRound[ri - 1], lbRounds[ri - 1].id)) break
         const dropFrom = lbRounds[ri]?.dropdownsFrom
         if (dropFrom) {
           const ubRi = ubRounds.findIndex(r => r.id === dropFrom)
           if (ubRi >= 0 && !isComplete(ubRoundPairs[ubRi], ubRounds[ubRi].id)) break
         }
-        if (generateRound(lbRoundPairs[ri], lbRounds[ri].id)) break
-        if (hasUnfinished(lbRoundPairs[ri], lbRounds[ri].id)) break
+        if (generateRound(lbPairsByRound[ri], lbRounds[ri].id)) break
+        if (hasUnfinished(lbPairsByRound[ri], lbRounds[ri].id)) break
       }
 
       // Гранд-финал (АР-15, инварианты 37-40). В режимах `reset`/`advantage` это
@@ -661,7 +636,7 @@ export default function TournamentDetailPage() {
         dePhase.grandFinal,
         lookup,
         bracketFinalWinner(ubFinalRound, ubRoundPairs),
-        bracketFinalWinner(lbFinalRound, lbRoundPairs),
+        bracketFinalWinner(lbFinalRound, lbPairsByRound),
       )
       if (gfSeries.next) {
         creates.push({
@@ -965,80 +940,11 @@ export default function TournamentDetailPage() {
           )}
         </>
       ) : (
-        <section>
-          <div className={s.head}>
-            <h2>Участники ({tournament.participants.length})</h2>
-          </div>
-
-          {tournament.participants.length === 0 ? (
-            <p className="empty">
-              Участников нет. Добавьте бойцов — без состава ни группы, ни сетку не собрать.
-            </p>
-          ) : (
-            <ul className={`card ${s.roster}`}>
-              {tournament.participants.map(p => (
-                <li key={p.participantId} className={s.rosterRow}>
-                  <span className={s.seed}>{p.seed != null ? `#${p.seed}` : '—'}</span>
-                  <span>{participantName(p)}</span>
-                  <span className={s.club}>{participantClub(p)}</span>
-                  <button
-                    className={`btn-danger btn-sm ${s.remove}`}
-                    onClick={() => {
-                      // Вне черновика снятие — не правка списка, а вмешательство
-                      // в идущий турнир: бои снятого остаются, а заявить его
-                      // обратно можно только новым участником, который в
-                      // сохранённые группы уже не вернётся. Спрашиваем.
-                      if (tournament.status !== 'Draft' && !window.confirm(
-                        `Снять «${participantName(p)}» с турнира?\n\n` +
-                        'Турнир уже не в черновике: созданные бои этого участника останутся в списке ' +
-                        'встреч — их придётся отменить вручную. Повторная заявка создаст нового ' +
-                        'участника, и в сохранённый состав групп он сам не вернётся.'
-                      )) return
-                      removeParticipantMut.mutate(p.participantId)
-                    }}
-                    disabled={removeParticipantMut.isPending}
-                    title="Снять с турнира"
-                  >
-                    Снять
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          {available.length > 0 && (
-            <form
-              className={s.addRow}
-              onSubmit={e => { e.preventDefault(); if (selectedFighterId) addParticipantMut.mutate() }}
-            >
-              <select
-                className={s.addSelect}
-                value={selectedFighterId}
-                onChange={e => setSelectedFighterId(e.target.value)}
-                required
-              >
-                <option value="">— выбрать бойца —</option>
-                {available.map(f => (
-                  <option key={f.id} value={f.id}>
-                    {f.firstName} {f.lastName}{f.club ? ` (${f.club})` : ''}
-                  </option>
-                ))}
-              </select>
-              <label className="row">
-                Посев
-                <input
-                  type="number" min={1} value={seed}
-                  onChange={e => setSeed(e.target.value)}
-                  placeholder="—"
-                  className={s.seedInput}
-                />
-              </label>
-              <button type="submit" className="btn-primary" disabled={!selectedFighterId || addParticipantMut.isPending}>
-                + Добавить
-              </button>
-              {addParticipantMut.isError && <span className="error">Не удалось добавить</span>}
-            </form>
-          )}
+        <>
+          <ParticipantsSection tournament={tournament} />
+          {/* Импорт из Hemagon — только личный турнир: командный бэкенд отклоняет
+              целиком (инвариант 64, этап 6 спеки docs/12). */}
+          <HemagonRosterSection tournament={tournament} />
 
           {!isProduction && (
             <div className={s.test}>
@@ -1064,7 +970,7 @@ export default function TournamentDetailPage() {
               </button>
             </div>
           )}
-        </section>
+        </>
       ))}
 
       {/* ── Формат ─────────────────────────────────────────────────────── */}

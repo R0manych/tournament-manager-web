@@ -48,6 +48,9 @@ export interface TournamentParticipant {
   team?: TeamParticipantInfo
   seed?: number
   registeredAt: string
+  // Явка подтверждена на месте (инвариант 66). Нет поля — заявлен, но не отмечен:
+  // заявляются заранее, приходят в день турнира, и это два разных факта.
+  checkedInAt?: string
 }
 
 // Status wording is user-facing in several places (tournament header, format
@@ -372,4 +375,94 @@ export interface AssignPisteRequest {
   maxDoubles?: number | null
   maxWarnings?: number | null
   pisteId: string | null
+}
+
+// ── Hemagon (АР-18, docs/12) ────────────────────────────────────────────────
+// Ответы прокси `GET /integrations/hemagon/*` и импорта. Форму чужого JSON фронт
+// не знает: всё, что ниже, нормализовано бэкендом (спека §7.1).
+
+export interface HemagonNomination {
+  slug: string
+  title: string
+  weapon?: string
+  requestsCount: number
+  finished: boolean
+}
+
+export interface HemagonTournament {
+  slug: string
+  title: string
+  dateStart?: string
+  dateEnd?: string
+  city?: string
+  country?: string
+  state?: string
+  nominations: HemagonNomination[]
+}
+
+export interface HemagonCandidate {
+  fighterId: string
+  firstName: string
+  lastName: string
+  club?: string
+  // Клуб бойца совпал с клубом заявки.
+  clubConfirms: boolean
+}
+
+export type HemagonSuggestionKind = 'alreadyRegistered' | 'linkByHemagonId' | 'linkByName' | 'create'
+
+export interface HemagonRosterEntry {
+  hemagonId: string
+  username: string
+  displayName: string
+  firstName?: string
+  middleName?: string
+  lastName?: string
+  // `split` — профиль не дотянулся, имя разобрано эвристикой: проверить руками.
+  nameSource: 'profile' | 'split'
+  club?: string
+  country?: string
+  state?: string
+  paid: boolean
+  isTeam: boolean
+  suggestion: {
+    kind: HemagonSuggestionKind
+    fighterId?: string
+    candidates?: HemagonCandidate[]
+  }
+}
+
+export interface HemagonRoster {
+  tournament: { slug: string; title: string }
+  nomination: { slug: string; title: string; weapon?: string }
+  fetchedAt: string
+  // Хотя бы один профиль не дотянулся — часть имён разобрана эвристикой.
+  degraded: boolean
+  entries: HemagonRosterEntry[]
+}
+
+export type ImportItem =
+  | { action: 'create'; hemagonId: string; username?: string; firstName: string; lastName: string; club?: string }
+  | { action: 'link'; hemagonId: string; username?: string; fighterId: string }
+
+export interface ImportParticipantsRequest {
+  source: { hemagonTournament: string; hemagonNomination: string }
+  bindTournament: boolean
+  items: ImportItem[]
+}
+
+export interface ImportConflict {
+  hemagonId: string
+  reason: string
+  details: string
+}
+
+// Тот же объект приходит и телом 409: тогда в `conflicts` — блокирующие причины,
+// и не применено ничего (правило частичности, спека §6.3).
+export interface ImportResult {
+  created: { hemagonId: string; fighterId: string }[]
+  linked: { hemagonId: string; fighterId: string }[]
+  registered: number
+  skipped: number
+  conflicts: ImportConflict[]
 }
